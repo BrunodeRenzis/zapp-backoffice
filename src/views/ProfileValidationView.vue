@@ -11,6 +11,8 @@ type Row = Record<string, unknown>
 type ProfessionalProfile = Profile & Row
 type CertificationStatus = 'pending' | 'approved' | 'rejected'
 
+// TODO Agregar en el dashboard cuantas certificaciones se rechazaron y cuantas se aprobaron
+
 interface PendingCertification {
   id: string
   name: string
@@ -197,8 +199,6 @@ async function reviewCertification(
       is_active: decision === 'approved'
     }
 
-    // certification.id puede ser numérico (bigint) por detrás; forzamos a Number
-    // en el .eq() por las dudas, para que coincida con el tipo real de la columna.
     const { data, error } = await supabase
       .from('certifications')
       .update(update)
@@ -225,7 +225,6 @@ async function reviewCertification(
       category: certification.category
     })
 
-    // La certificación se queda en la lista, solo cambia su estado visual.
     certification.status = decision
 
     toast.success(
@@ -328,8 +327,6 @@ async function load() {
       return
     }
 
-    // Ya no filtramos por is_checked: traemos todas las certificaciones
-    // (pendientes, aprobadas y rechazadas) para poder mostrarlas con su estado.
     const { data: certificationRows, error: certificationsError } = await supabase
       .from('certifications')
       .select('*')
@@ -350,10 +347,6 @@ async function load() {
 
       for (const row of (certificationRows ?? []) as Row[]) {
         const profileId = textValue(row, ['professional_id'])
-
-        // El id de certifications es numérico (bigint), no un uuid de texto.
-        // textValue() solo acepta strings, así que acá lo convertimos directo
-        // con String(), sin pasar por textValue(), para no perder el valor.
         const realId = row.id != null ? String(row.id) : ''
 
         if (!profileId || !profileIds.includes(profileId)) {
@@ -372,8 +365,6 @@ async function load() {
         const issuingInstitution = textValue(row, ['issuing_institution'])
         const issuingInstitutionOther = textValue(row, ['issuing_institution_other'])
 
-        // Estado: si todavía no fue revisada (is_checked = false/null), queda pendiente.
-        // Si ya fue revisada, el estado depende de is_active (true = aprobada, false = rechazada).
         const status: CertificationStatus = row.is_checked === true
           ? (row.is_active === true ? 'approved' : 'rejected')
           : 'pending'

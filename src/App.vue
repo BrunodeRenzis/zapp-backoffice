@@ -5,5 +5,5 @@ import AppToast from '@/components/AppToast.vue'
 
 <template>
   <RouterView />
-  <AppToast />
+  <AppToast />  
 </template>

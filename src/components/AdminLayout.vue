@@ -10,6 +10,7 @@ const auth = useAuthStore()
 const navItems = computed(() => [
   { name: 'dashboard', to: '/dashboard', icon: '📊', label: 'Dashboard' },
   { name: 'users', to: '/users', icon: '👥', label: 'Usuarios' },
+  { name: 'profile-validation', to: '/profile-validation', icon: '📄', label: 'Validacion de perfil y certificaciones' },
   { name: 'reports', to: '/reports', icon: '🚩', label: 'Denuncias' },
   { name: 'inactive', to: '/inactive', icon: '😴', label: 'Inactivos' },
   ...(auth.isSuperAdmin ? [{ name: 'admins', to: '/admins', icon: '🛡️', label: 'Administradores' }] : [])

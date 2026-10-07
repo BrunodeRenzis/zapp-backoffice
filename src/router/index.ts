@@ -26,6 +26,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
       { path: 'users', name: 'users', component: () => import('@/views/UsersView.vue') },
       { path: 'users/:id', name: 'user-detail', component: () => import('@/views/UserDetailView.vue'), props: true },
+      { path: 'profile-validation', name: 'profile-validation', component: () => import('@/views/ProfileValidationView.vue') },
       { path: 'reports', name: 'reports', component: () => import('@/views/ReportsView.vue') },
       { path: 'reports/:id', name: 'report-detail', component: () => import('@/views/ReportDetailView.vue'), props: true },
       { path: 'inactive', name: 'inactive', component: () => import('@/views/InactiveUsersView.vue') },

@@ -10,6 +10,7 @@ import { useToast } from '@/composables/useToast'
 type Row = Record<string, unknown>
 type ProfessionalProfile = Profile & Row
 type CertificationStatus = 'pending' | 'approved' | 'rejected'
+type ProfileStatus = 'pending' | 'approved' | 'rejected'
 
 // TODO Agregar en el dashboard cuantas certificaciones se rechazaron y cuantas se aprobaron
 
@@ -131,23 +132,72 @@ function statusCardClasses(status: CertificationStatus): string {
   return ''
 }
 
+// Estado de verificación del perfil del profesional, según is_verified:
+// - true  → verificado
+// - false → rechazado
+// - null / undefined → en proceso (todavía sin revisar)
+function profileStatus(profile: ProfessionalProfile): ProfileStatus {
+  if (profile.is_verified === true) return 'approved'
+  if (profile.is_verified === false) return 'rejected'
+  return 'pending'
+}
+
+function profileStatusLabel(status: ProfileStatus): string {
+  if (status === 'approved') return 'Verificado'
+  if (status === 'rejected') return 'Rechazado'
+  return 'En proceso'
+}
+
+function profileStatusBadgeColor(status: ProfileStatus): 'green' | 'red' | 'yellow' {
+  if (status === 'approved') return 'green'
+  if (status === 'rejected') return 'red'
+  return 'yellow'
+}
+
+// Clases de cada botón de revisión del perfil: relleno sólido si es el estado activo,
+// solo borde y texto de color si no lo es.
+function profileButtonClasses(profile: ProfessionalProfile, target: ProfileStatus): string {
+  const active = profileStatus(profile) === target
+
+  if (target === 'approved') {
+    return active
+      ? 'border-green-700 bg-green-600 text-white'
+      : 'border-green-700/30 text-green-700 hover:bg-green-50'
+  }
+
+  if (target === 'rejected') {
+    return active
+      ? 'border-red-700 bg-red-600 text-white'
+      : 'border-red-700/30 text-red-700 hover:bg-red-50'
+  }
+
+  return active
+    ? 'border-yellow-600 bg-yellow-500 text-white'
+    : 'border-yellow-600/30 text-yellow-700 hover:bg-yellow-50'
+}
+
 function setProcessing(id: string, processing: boolean) {
   processingIds.value = processing
     ? [...processingIds.value, id]
     : processingIds.value.filter(processingId => processingId !== id)
 }
 
-async function reviewProfile(profile: ProfessionalProfile, decision: 'approved' | 'rejected') {
+async function reviewProfile(profile: ProfessionalProfile, decision: ProfileStatus) {
   if (processingIds.value.includes(profile.id)) return
+
+  // Si ya está en ese estado, no hace falta pegarle a la base de datos.
+  if (profileStatus(profile) === decision) return
 
   setProcessing(profile.id, true)
 
   try {
-    const isVerified = decision === 'approved'
+    // approved → true, rejected → false, pending ("en proceso") → null
+    const nextValue: boolean | null =
+      decision === 'approved' ? true : decision === 'rejected' ? false : null
 
     const { data, error } = await supabase
       .from('profiles')
-      .update({ is_verified: isVerified })
+      .update({ is_verified: nextValue })
       .eq('id', profile.id)
       .select()
 
@@ -162,12 +212,14 @@ async function reviewProfile(profile: ProfessionalProfile, decision: 'approved' 
 
     await log('review_professional_profile', profile.id, { decision })
 
-    profile.is_verified = isVerified
+    profile.is_verified = nextValue
 
     toast.success(
-      isVerified
+      decision === 'approved'
         ? 'Perfil verificado'
-        : 'Verificacion rechazada'
+        : decision === 'rejected'
+          ? 'Perfil rechazado'
+          : 'Perfil marcado como en proceso'
     )
   } catch (error: unknown) {
     console.error('Error al revisar perfil:', error)
@@ -569,25 +621,59 @@ onMounted(load)
               </td>
               <td class="px-4 py-3" @click.stop>
                 <div class="flex items-center gap-2">
-                  <AppBadge :color="item.profile.is_verified === true ? 'green' : 'gray'">
-                    {{ item.profile.is_verified === true ? 'Verificado' : 'No verificado' }}
+                  <AppBadge :color="profileStatusBadgeColor(profileStatus(item.profile))">
+                    {{ profileStatusLabel(profileStatus(item.profile)) }}
                   </AppBadge>
+
+                  <!-- Aprobar perfil -->
                   <button
                     type="button"
                     :disabled="processingIds.includes(item.profile.id)"
+                    :aria-pressed="profileStatus(item.profile) === 'approved'"
                     :aria-label="`Aprobar perfil de ${item.profile.full_name}`"
                     title="Aprobar perfil"
-                    class="grid size-8 place-items-center border border-green-700/30 text-lg font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50"
+                    class="grid size-8 place-items-center border text-lg font-semibold transition-colors disabled:opacity-50"
+                    :class="profileButtonClasses(item.profile, 'approved')"
                     @click="reviewProfile(item.profile, 'approved')"
                   >
                     ✓
                   </button>
+
+                  <!-- Marcar perfil como "en proceso" -->
                   <button
                     type="button"
                     :disabled="processingIds.includes(item.profile.id)"
+                    :aria-pressed="profileStatus(item.profile) === 'pending'"
+                    :aria-label="`Marcar en proceso el perfil de ${item.profile.full_name}`"
+                    title="Marcar en proceso"
+                    class="grid size-8 place-items-center border transition-colors disabled:opacity-50"
+                    :class="profileButtonClasses(item.profile, 'pending')"
+                    @click="reviewProfile(item.profile, 'pending')"
+                  >
+                    <svg
+                      class="size-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                  </button>
+
+                  <!-- Rechazar perfil -->
+                  <button
+                    type="button"
+                    :disabled="processingIds.includes(item.profile.id)"
+                    :aria-pressed="profileStatus(item.profile) === 'rejected'"
                     :aria-label="`Rechazar perfil de ${item.profile.full_name}`"
                     title="Rechazar perfil"
-                    class="grid size-8 place-items-center border border-red-700/30 text-lg font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    class="grid size-8 place-items-center border text-lg font-semibold transition-colors disabled:opacity-50"
+                    :class="profileButtonClasses(item.profile, 'rejected')"
                     @click="reviewProfile(item.profile, 'rejected')"
                   >
                     ×

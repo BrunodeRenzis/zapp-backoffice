@@ -44,12 +44,15 @@ export interface UserRoleRow {
 }
 
 export type ReportType = 'abuse' | 'fraud' | 'spam' | 'inappropriate' | 'no_show' | 'other'
-export type ReportStatus = 'pending' | 'under_review' | 'resolved_blocked' | 'resolved_dismissed'
+// resolved: resuelta sin bloquear a nadie (la usan las denuncias de un trabajo, ver JobReport)
+export type ReportStatus = 'pending' | 'under_review' | 'resolved' | 'resolved_blocked' | 'resolved_dismissed'
 
 export interface Report {
   id: string
   reporter_id: string
   reported_id: string
+  // Trabajo desde el que se denunció (las denuncias viejas no lo tienen)
+  job_id: string | null
   type: ReportType
   reason: string
   description: string | null
@@ -63,6 +66,57 @@ export interface Report {
   // Joined
   reporter?: Profile
   reported?: Profile
+}
+
+// Trabajo y pago, para revisar las denuncias de un trabajo
+export type JobStatus = 'open' | 'quoted' | 'accepted' | 'in_progress' | 'completed' | 'cancelled'
+
+export interface Job {
+  id: string
+  title: string
+  description: string
+  status: JobStatus
+  client_id: string
+  selected_professional_id: string | null
+  photos: string[] | null
+  completion_photos: string[] | null
+  completion_message: string | null
+  finished_at: string | null
+  cancellation_reason: string | null
+  created_at: string
+  category?: { name: string } | null
+}
+
+export type JobPaymentStatus = 'pending' | 'approved' | 'released' | 'refunded' | 'rejected'
+
+export interface JobPayment {
+  id: string
+  job_id: string
+  amount_paid: number
+  professional_net: number
+  status: JobPaymentStatus
+  approved_at: string | null
+  released_at: string | null
+  refunded_at: string | null
+}
+
+// Pedido de retiro del saldo de un profesional (supabase/sql/01 y 16 de la app)
+export type WithdrawalStatus = 'requested' | 'paid' | 'rejected'
+
+export interface WithdrawalRequest {
+  id: string
+  professional_id: string
+  amount: number
+  destination: string
+  status: WithdrawalStatus
+  created_at: string
+  paid_at: string | null
+  resolved_by: string | null
+  resolved_at: string | null
+  // N.º de operación al pagar, o el motivo al rechazar
+  admin_note: string | null
+  // Joined
+  professional?: Pick<Profile, 'full_name' | 'email'>
 }
 
 export interface PushToken {

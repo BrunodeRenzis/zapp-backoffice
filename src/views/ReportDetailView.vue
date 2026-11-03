@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/stores/auth.store'
 import { useToast } from '@/composables/useToast'
 import { useAudit } from '@/composables/useAudit'
-import { formatDate } from '@/composables/useFormatters'
-import type { Report, Profile } from '@/types/database'
+import { formatDate, formatCurrency } from '@/composables/useFormatters'
+import { RESPUESTA_PROFESIONAL, isOpen, resolveJobReport, refundJobPayment } from '@/composables/useJobReports'
+import type { Report, Profile, Job, JobPayment, JobStatus, JobPaymentStatus } from '@/types/database'
 import AppCard from '@/components/AppCard.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppBadge from '@/components/AppBadge.vue'
@@ -21,13 +22,59 @@ const { log } = useAudit()
 const report = ref<Report | null>(null)
 const reporter = ref<Profile | null>(null)
 const reported = ref<Profile | null>(null)
+// Si la denuncia es de un trabajo: todas las de ese trabajo (la del cliente y la versión del profesional), el trabajo y su pago
+const jobReports = ref<Report[]>([])
+const job = ref<Job | null>(null)
+const payment = ref<JobPayment | null>(null)
 const loading = ref(true)
 const processing = ref(false)
 const adminNotes = ref('')
+// Decisión sobre el pago que se está confirmando
+const decision = ref<'release' | 'refund' | null>(null)
+const alsoBlock = ref(false)
 
 const typeLabel: Record<string, string> = {
   abuse: 'Abuso / maltrato', fraud: 'Fraude', spam: 'Spam',
   inappropriate: 'Contenido inapropiado', no_show: 'No se presentó', other: 'Otro'
+}
+
+const statusBadge: Record<string, { color: any; label: string }> = {
+  pending:             { color: 'yellow', label: 'Pendiente' },
+  under_review:        { color: 'blue',   label: 'En revisión' },
+  resolved:            { color: 'green',  label: 'Resuelta' },
+  resolved_blocked:    { color: 'red',    label: 'Resuelta — bloqueado' },
+  resolved_dismissed:  { color: 'gray',   label: 'Desestimada' }
+}
+
+const jobStatusLabel: Record<JobStatus, string> = {
+  open: 'Publicado', quoted: 'Con presupuestos', accepted: 'Aceptado, sin pagar',
+  in_progress: 'En curso', completed: 'Completado', cancelled: 'Cancelado'
+}
+
+const paymentBadge: Record<JobPaymentStatus, { color: any; label: string }> = {
+  pending:  { color: 'yellow', label: 'Pendiente de pago' },
+  approved: { color: 'blue',   label: 'En garantía' },
+  released: { color: 'green',  label: 'Liberado al profesional' },
+  refunded: { color: 'gray',   label: 'Devuelto al cliente' },
+  rejected: { color: 'red',    label: 'Rechazado' }
+}
+
+// Las denuncias que se resuelven juntas: las del trabajo, o esta sola si no tiene trabajo
+const group = computed(() => jobReports.value.length ? jobReports.value : report.value ? [report.value] : [])
+const openReports = computed(() => group.value.filter(isOpen))
+// Con el pago en garantía, resolver es decidir qué pasa con la plata
+const canDecidePayment = computed(() => job.value?.status === 'in_progress' && payment.value?.status === 'approved')
+// Se canceló para devolver la plata pero el reembolso no llegó a hacerse
+const refundPending = computed(() => job.value?.status === 'cancelled' && payment.value?.status === 'approved')
+
+const clientName = computed(() => nameOf(job.value?.client_id) ?? 'el cliente')
+const proName = computed(() => nameOf(job.value?.selected_professional_id) ?? 'el profesional')
+
+function nameOf(id: string | null | undefined): string | null {
+  if (!id) return null
+  if (reporter.value?.id === id) return reporter.value.full_name
+  if (reported.value?.id === id) return reported.value.full_name
+  return null
 }
 
 async function load() {
@@ -43,12 +90,45 @@ async function load() {
     ])
     reporter.value = rep as Profile
     reported.value = red as Profile
+
+    if (report.value.job_id) {
+      const [{ data: reports }, { data: jobRow }, { data: payments }] = await Promise.all([
+        supabase.from('reports')
+          .select('*, reporter:profiles!reports_reporter_id_fkey(full_name, role)')
+          .eq('job_id', report.value.job_id)
+          .order('created_at'),
+        supabase.from('jobs')
+          .select('id, title, description, status, client_id, selected_professional_id, photos, completion_photos, completion_message, finished_at, cancellation_reason, created_at, category:service_categories(name)')
+          .eq('id', report.value.job_id)
+          .maybeSingle(),
+        supabase.from('job_payments')
+          .select('id, job_id, amount_paid, professional_net, status, approved_at, released_at, refunded_at')
+          .eq('job_id', report.value.job_id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+      ])
+      jobReports.value = (reports as Report[]) ?? []
+      job.value = jobRow as Job | null
+      payment.value = (payments as JobPayment[] | null)?.[0] ?? null
+    }
   }
   loading.value = false
 }
 
 onMounted(load)
 
+async function blockReported() {
+  if (!report.value || !reported.value) return
+  await supabase.from('profiles').update({
+    is_blocked: true,
+    block_reason: `Tu cuenta fue suspendida tras una denuncia: ${report.value.reason}`,
+    blocked_at: new Date().toISOString(),
+    blocked_by: auth.user!.id
+  }).eq('id', reported.value.id)
+  await log('block_user', reported.value.id, { via_report: report.value.id })
+}
+
+// Sin pago en garantía: desestimar o bloquear, como siempre (todas las denuncias del trabajo juntas)
 async function resolve(action: 'block' | 'dismiss') {
   if (!report.value) return
   processing.value = true
@@ -60,25 +140,63 @@ async function resolve(action: 'block' | 'dismiss') {
       reviewed_at: new Date().toISOString(),
       admin_notes: adminNotes.value.trim() || null,
       updated_at: new Date().toISOString()
-    }).eq('id', report.value.id)
+    }).in('id', openReports.value.map(r => r.id))
     if (error) throw new Error(error.message)
 
-    // Si la acción es bloquear, bloqueamos al denunciado
-    if (action === 'block' && reported.value) {
-      await supabase.from('profiles').update({
-        is_blocked: true,
-        block_reason: `Tu cuenta fue suspendida tras una denuncia: ${report.value.reason}`,
-        blocked_at: new Date().toISOString(),
-        blocked_by: auth.user!.id
-      }).eq('id', reported.value.id)
-      await log('block_user', reported.value.id, { via_report: report.value.id })
-    }
+    if (action === 'block') await blockReported()
     await log('review_report', report.value.reported_id, { report_id: report.value.id, action })
 
     toast.success(action === 'block' ? 'Denuncia resuelta y usuario bloqueado' : 'Denuncia desestimada')
     await load()
   } catch (err: unknown) {
     toast.error(err instanceof Error ? err.message : 'Error al procesar')
+  } finally {
+    processing.value = false
+  }
+}
+
+// Con el pago en garantía: liberarlo al profesional o devolvérselo al cliente
+async function confirmDecision() {
+  if (!report.value || !job.value || !decision.value) return
+  const chosen = decision.value
+  processing.value = true
+  try {
+    await resolveJobReport(job.value.id, chosen, adminNotes.value)
+    if (alsoBlock.value) await blockReported()
+    await log('resolve_job_report', report.value.reported_id, {
+      report_id: report.value.id, job_id: job.value.id, decision: chosen, blocked: alsoBlock.value
+    })
+
+    if (chosen === 'refund') {
+      try {
+        await refundJobPayment(job.value.id)
+        toast.success('Trabajo cancelado y pago devuelto al cliente')
+      } catch (err: unknown) {
+        toast.error(`El trabajo quedó cancelado, pero el reembolso falló: ${err instanceof Error ? err.message : 'error'}. Reintentalo desde esta pantalla.`)
+      }
+    } else {
+      toast.success('Pago liberado al profesional')
+    }
+    decision.value = null
+    alsoBlock.value = false
+    await load()
+  } catch (err: unknown) {
+    toast.error(err instanceof Error ? err.message : 'No se pudo resolver la denuncia')
+  } finally {
+    processing.value = false
+  }
+}
+
+async function retryRefund() {
+  if (!job.value) return
+  processing.value = true
+  try {
+    await refundJobPayment(job.value.id)
+    await log('retry_refund', report.value?.reported_id ?? null, { job_id: job.value.id })
+    toast.success('Pago devuelto al cliente')
+    await load()
+  } catch (err: unknown) {
+    toast.error(err instanceof Error ? err.message : 'No se pudo reembolsar')
   } finally {
     processing.value = false
   }
@@ -96,11 +214,11 @@ async function resolve(action: 'block' | 'dismiss') {
     <template v-else-if="report">
       <div class="flex items-center justify-between mb-6">
         <div>
-          <h1 class="text-2xl font-bold text-dark">Denuncia</h1>
+          <h1 class="text-2xl font-bold text-dark">{{ report.job_id ? 'Denuncia de un trabajo' : 'Denuncia' }}</h1>
           <p class="text-sm text-azul-medio">{{ typeLabel[report.type] }} · {{ formatDate(report.created_at) }}</p>
         </div>
-        <AppBadge :color="report.status === 'pending' ? 'yellow' : report.status === 'resolved_blocked' ? 'red' : 'gray'">
-          {{ report.status }}
+        <AppBadge :color="statusBadge[report.status]?.color ?? 'gray'">
+          {{ statusBadge[report.status]?.label ?? report.status }}
         </AppBadge>
       </div>
 
@@ -130,8 +248,80 @@ async function resolve(action: 'block' | 'dismiss') {
         </AppCard>
       </div>
 
-      <!-- Detalle -->
-      <AppCard class="mb-5">
+      <!-- Trabajo y pago -->
+      <div v-if="report.job_id" class="grid grid-cols-3 gap-4 mb-5">
+        <AppCard class="col-span-2">
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div>
+              <p class="text-xs uppercase text-azul-medio font-semibold">Trabajo</p>
+              <p class="font-semibold text-dark">{{ job?.title ?? 'No se pudo cargar el trabajo' }}</p>
+              <p v-if="job?.category" class="text-xs text-azul-medio">{{ job.category.name }}</p>
+            </div>
+            <AppBadge v-if="job" color="blue">{{ jobStatusLabel[job.status] ?? job.status }}</AppBadge>
+          </div>
+          <template v-if="job">
+            <p class="text-sm text-azul-medio leading-relaxed">{{ job.description }}</p>
+            <p class="text-xs text-azul-medio/80 mt-2">
+              {{ job.finished_at ? `El profesional lo finalizó el ${formatDate(job.finished_at)}` : 'El profesional todavía no lo finalizó' }}
+            </p>
+            <p v-if="job.cancellation_reason" class="text-xs text-azul-medio/80 mt-1">Cancelación: {{ job.cancellation_reason }}</p>
+
+            <div v-if="job.photos?.length" class="mt-4">
+              <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Fotos al publicar</p>
+              <div class="flex gap-2 flex-wrap">
+                <a v-for="(url, i) in job.photos" :key="i" :href="url" target="_blank" class="block w-20 h-20 rounded-lg overflow-hidden border border-azul-medio/20">
+                  <img :src="url" class="w-full h-full object-cover" :alt="`Foto inicial ${i + 1}`" />
+                </a>
+              </div>
+            </div>
+            <div v-if="job.completion_photos?.length" class="mt-4">
+              <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Fotos del trabajo terminado</p>
+              <div class="flex gap-2 flex-wrap">
+                <a v-for="(url, i) in job.completion_photos" :key="i" :href="url" target="_blank" class="block w-20 h-20 rounded-lg overflow-hidden border border-azul-medio/20">
+                  <img :src="url" class="w-full h-full object-cover" :alt="`Foto de finalización ${i + 1}`" />
+                </a>
+              </div>
+              <p v-if="job.completion_message" class="text-sm text-dark mt-2 italic">"{{ job.completion_message }}"</p>
+            </div>
+          </template>
+          <p v-else class="text-sm text-azul-medio">Para verlo hay que correr el SQL 15 (lectura de trabajos para admins).</p>
+        </AppCard>
+
+        <AppCard>
+          <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Pago</p>
+          <template v-if="payment">
+            <AppBadge :color="paymentBadge[payment.status]?.color ?? 'gray'">{{ paymentBadge[payment.status]?.label ?? payment.status }}</AppBadge>
+            <p class="text-sm text-azul-medio mt-3">Pagó el cliente</p>
+            <p class="text-lg font-bold text-dark">{{ formatCurrency(payment.amount_paid) }}</p>
+            <p class="text-sm text-azul-medio mt-2">Le corresponde al profesional</p>
+            <p class="font-semibold text-dark">{{ formatCurrency(payment.professional_net) }}</p>
+          </template>
+          <p v-else class="text-sm text-azul-medio">Sin pago registrado para este trabajo.</p>
+        </AppCard>
+      </div>
+
+      <!-- Denuncias del trabajo: la del cliente y la versión del profesional -->
+      <template v-if="jobReports.length">
+        <AppCard v-for="r in jobReports" :key="r.id" class="mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-sm font-semibold text-dark">
+              {{ r.reason === RESPUESTA_PROFESIONAL ? 'Versión del profesional' : 'Denuncia' }}
+              · {{ (r as any).reporter?.full_name ?? '—' }}
+            </h2>
+            <span class="text-xs text-azul-medio">{{ formatDate(r.created_at) }}</span>
+          </div>
+          <p v-if="r.reason !== RESPUESTA_PROFESIONAL" class="text-sm font-medium text-dark">{{ r.reason }}</p>
+          <p v-if="r.description" class="text-sm text-azul-medio mt-1 leading-relaxed">{{ r.description }}</p>
+          <div v-if="r.evidence_urls?.length" class="mt-3 flex gap-2 flex-wrap">
+            <a v-for="(url, i) in r.evidence_urls" :key="i" :href="url" target="_blank" class="block w-24 h-24 rounded-lg overflow-hidden border border-azul-medio/20">
+              <img :src="url" class="w-full h-full object-cover" :alt="`Prueba ${i + 1}`" />
+            </a>
+          </div>
+        </AppCard>
+      </template>
+
+      <!-- Denuncia sin trabajo -->
+      <AppCard v-else class="mb-5">
         <h2 class="text-sm font-semibold text-dark mb-2">Detalle de la denuncia</h2>
         <p class="text-sm font-medium text-dark">{{ report.reason }}</p>
         <p v-if="report.description" class="text-sm text-azul-medio mt-2 leading-relaxed">{{ report.description }}</p>
@@ -153,8 +343,44 @@ async function resolve(action: 'block' | 'dismiss') {
         </div>
       </AppCard>
 
-      <!-- Acciones -->
-      <AppCard v-if="report.status === 'pending' || report.status === 'under_review'">
+      <!-- Reembolso que quedó pendiente -->
+      <AppCard v-if="refundPending" class="mb-5 border-red-200 bg-red-50/40">
+        <h2 class="text-sm font-semibold text-dark mb-1">El reembolso quedó pendiente</h2>
+        <p class="text-sm text-azul-medio mb-3">
+          El trabajo se canceló, pero el pago de {{ formatCurrency(payment?.amount_paid ?? null) }} sigue en garantía. Reintentá la devolución a {{ clientName }}.
+        </p>
+        <AppButton variant="danger" :loading="processing" @click="retryRefund">Reintentar reembolso</AppButton>
+      </AppCard>
+
+      <!-- Resolución con el pago en garantía -->
+      <AppCard v-if="openReports.length && canDecidePayment">
+        <h2 class="text-sm font-semibold text-dark mb-1">Resolución</h2>
+        <p class="text-sm text-azul-medio mb-3">
+          El pago de {{ formatCurrency(payment!.amount_paid) }} está en garantía. Decidí qué pasa con la plata: se resuelven
+          {{ openReports.length > 1 ? `las ${openReports.length} denuncias del trabajo` : 'la denuncia' }} y les avisamos a los dos.
+        </p>
+        <textarea
+          v-model="adminNotes"
+          rows="2"
+          placeholder="Notas internas (opcional)..."
+          class="w-full rounded-md border border-azul-medio/25 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero resize-none mb-3"
+        />
+        <label v-if="reported" class="flex items-center gap-2 text-sm text-dark mb-4 cursor-pointer">
+          <input v-model="alsoBlock" type="checkbox" class="rounded border-azul-medio/40" />
+          Además, bloquear a {{ reported.full_name }}
+        </label>
+        <div class="flex gap-3">
+          <AppButton variant="secondary" full :disabled="processing" @click="decision = 'release'">
+            Liberar el pago a {{ proName }}
+          </AppButton>
+          <AppButton variant="danger" full :disabled="processing" @click="decision = 'refund'">
+            Devolver el pago a {{ clientName }}
+          </AppButton>
+        </div>
+      </AppCard>
+
+      <!-- Resolución sin pago en garantía -->
+      <AppCard v-else-if="openReports.length">
         <h2 class="text-sm font-semibold text-dark mb-3">Resolución</h2>
         <textarea
           v-model="adminNotes"
@@ -180,5 +406,29 @@ async function resolve(action: 'block' | 'dismiss') {
         <p v-if="report.admin_notes" class="text-sm text-dark mt-2 italic">"{{ report.admin_notes }}"</p>
       </AppCard>
     </template>
+
+    <!-- Confirmación de la decisión sobre el pago -->
+    <div v-if="decision" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="decision = null">
+      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+        <h3 class="text-lg font-bold text-dark mb-1">
+          {{ decision === 'release' ? 'Liberar el pago al profesional' : 'Devolver el pago al cliente' }}
+        </h3>
+        <p class="text-sm text-azul-medio mb-4">
+          <template v-if="decision === 'release'">
+            El trabajo pasa a completado y {{ proName }} recibe {{ formatCurrency(payment?.professional_net ?? null) }} en sus ganancias.
+          </template>
+          <template v-else>
+            El trabajo se cancela y le devolvemos {{ formatCurrency(payment?.amount_paid ?? null) }} a {{ clientName }} por MercadoPago.
+          </template>
+          No se puede deshacer.
+        </p>
+        <div class="flex gap-3">
+          <AppButton variant="ghost" full @click="decision = null">Cancelar</AppButton>
+          <AppButton :variant="decision === 'release' ? 'secondary' : 'danger'" full :loading="processing" @click="confirmDecision">
+            Confirmar
+          </AppButton>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

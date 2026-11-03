@@ -1,56 +1,62 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
-import type { Report } from '@/types/database'
+import type { Report, ReportStatus } from '@/types/database'
 import { timeAgo } from '@/composables/useFormatters'
+import { RESPUESTA_PROFESIONAL, groupReportsByJob } from '@/composables/useJobReports'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppBadge from '@/components/AppBadge.vue'
 
 const router = useRouter()
 const reports = ref<Report[]>([])
 const loading = ref(true)
-const statusFilter = ref<'all' | 'pending' | 'under_review' | 'resolved_blocked' | 'resolved_dismissed'>('all')
+const statusFilter = ref<'all' | ReportStatus>('all')
 
 const statusBadge: Record<string, { color: any; label: string }> = {
   pending:             { color: 'yellow', label: 'Pendiente' },
   under_review:        { color: 'blue',   label: 'En revisión' },
+  resolved:            { color: 'green',  label: 'Resuelta' },
   resolved_blocked:    { color: 'red',    label: 'Resuelta — bloqueado' },
   resolved_dismissed:  { color: 'gray',   label: 'Desestimada' }
 }
 
+// Las denuncias de un mismo trabajo (la del cliente y la versión del profesional) van en una sola fila
+const rows = computed(() => groupReportsByJob(reports.value))
+const filteredRows = computed(() =>
+  statusFilter.value === 'all' ? rows.value : rows.value.filter(row => row.status === statusFilter.value)
+)
+
 async function load() {
   loading.value = true
-  let query = supabase
+  const { data } = await supabase
     .from('reports')
     .select(`
       *,
       reporter:profiles!reports_reporter_id_fkey(full_name, role),
-      reported:profiles!reports_reported_id_fkey(full_name, role)
+      reported:profiles!reports_reported_id_fkey(full_name, role),
+      job:jobs(id, title, status)
     `)
     .order('created_at', { ascending: false })
 
-  if (statusFilter.value !== 'all') query = query.eq('status', statusFilter.value)
-
-  const { data } = await query
   reports.value = (data as Report[]) ?? []
   loading.value = false
 }
 
 onMounted(load)
-watch(statusFilter, load)
 </script>
 
 <template>
   <div class="p-8">
     <h1 class="text-2xl font-bold text-dark mb-1">Denuncias</h1>
-    <p class="text-sm text-azul-medio mb-6">{{ reports.length }} denuncias</p>
+    <p class="text-sm text-azul-medio mb-6">{{ filteredRows.length }} {{ filteredRows.length === 1 ? 'denuncia' : 'denuncias' }}</p>
 
     <div class="flex gap-3 mb-5">
       <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
         <option value="all">Todas</option>
         <option value="pending">Pendientes</option>
         <option value="under_review">En revisión</option>
+        <option value="resolved">Resueltas</option>
         <option value="resolved_blocked">Resueltas — bloqueado</option>
         <option value="resolved_dismissed">Desestimadas</option>
       </select>
@@ -58,7 +64,7 @@ watch(statusFilter, load)
 
     <AppSpinner v-if="loading" class="py-16" />
 
-    <div v-else-if="!reports.length" class="text-center py-16 text-azul-medio">
+    <div v-else-if="!filteredRows.length" class="text-center py-16 text-azul-medio">
       No hay denuncias con ese filtro.
     </div>
 
@@ -75,17 +81,23 @@ watch(statusFilter, load)
         </thead>
         <tbody>
           <tr
-            v-for="r in reports"
-            :key="r.id"
+            v-for="row in filteredRows"
+            :key="row.main.id"
             class="border-t border-azul-medio/10 hover:bg-crema/40 cursor-pointer transition-colors"
-            @click="router.push(`/reports/${r.id}`)"
+            @click="router.push(`/reports/${row.main.id}`)"
           >
-            <td class="px-4 py-3 text-dark">{{ (r as any).reporter?.full_name ?? '—' }}</td>
-            <td class="px-4 py-3 text-dark font-medium">{{ (r as any).reported?.full_name ?? '—' }}</td>
-            <td class="px-4 py-3 text-azul-medio">{{ r.reason }}</td>
-            <td class="px-4 py-3 text-azul-medio">{{ timeAgo(r.created_at) }}</td>
+            <td class="px-4 py-3 text-dark">{{ (row.main as any).reporter?.full_name ?? '—' }}</td>
+            <td class="px-4 py-3 text-dark font-medium">{{ (row.main as any).reported?.full_name ?? '—' }}</td>
+            <td class="px-4 py-3 text-azul-medio">
+              {{ row.main.reason === RESPUESTA_PROFESIONAL ? 'Versión del profesional' : row.main.reason }}
+              <span v-if="row.main.job_id" class="block text-xs text-azul-medio/70 mt-0.5">
+                Trabajo: {{ (row.main as any).job?.title ?? 'sin datos' }}
+              </span>
+              <AppBadge v-if="row.hasResponse" color="blue" class="mt-1">Con la versión del profesional</AppBadge>
+            </td>
+            <td class="px-4 py-3 text-azul-medio">{{ timeAgo(row.main.created_at) }}</td>
             <td class="px-4 py-3">
-              <AppBadge :color="statusBadge[r.status].color">{{ statusBadge[r.status].label }}</AppBadge>
+              <AppBadge :color="statusBadge[row.status].color">{{ statusBadge[row.status].label }}</AppBadge>
             </td>
           </tr>
         </tbody>

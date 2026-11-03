@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
+import { RESPUESTA_PROFESIONAL } from '@/composables/useJobReports'
 import AppCard from '@/components/AppCard.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
 
@@ -12,22 +13,32 @@ const stats = ref({
   professionals: 0,
   blocked: 0,
   pendingReports: 0,
+  pendingWithdrawals: 0,
   approvedCertifications: 0,
-  rejectedCertifications: 0
+  rejectedCertifications: 0,
+  expiredCertifications: 0
 })
 
 onMounted(async () => {
-  const [clients, pros, blocked, reports, approvedCerts, rejectedCerts] = await Promise.all([
+  const [clients, pros, blocked, reports, approvedCerts, rejectedCerts, withdrawals, expiredCerts] = await Promise.all([
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'client'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'professional'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('is_blocked', true),
-    supabase.from('reports').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    // La versión del profesional va junto con la denuncia del cliente: no se cuenta aparte
+    supabase.from('reports').select('id', { count: 'exact', head: true }).eq('status', 'pending').neq('reason', RESPUESTA_PROFESIONAL),
+    // Aprobadas y vigentes (las vencidas van aparte)
     supabase.from('certifications').select('id', { count: 'exact', head: true })
       .eq('is_checked', true)
-      .eq('is_active', true),
+      .eq('is_active', true)
+      .or('is_expired.is.null,is_expired.eq.false'),
     supabase.from('certifications').select('id', { count: 'exact', head: true })
       .eq('is_checked', true)
-      .eq('is_active', false)
+      .eq('is_active', false),
+    supabase.from('withdrawal_requests').select('id', { count: 'exact', head: true }).eq('status', 'requested'),
+    supabase.from('certifications').select('id', { count: 'exact', head: true })
+      .eq('is_checked', true)
+      .eq('is_active', true)
+      .eq('is_expired', true)
   ])
 
   stats.value = {
@@ -35,8 +46,10 @@ onMounted(async () => {
     professionals: pros.count ?? 0,
     blocked: blocked.count ?? 0,
     pendingReports: reports.count ?? 0,
+    pendingWithdrawals: withdrawals.count ?? 0,
     approvedCertifications: approvedCerts.count ?? 0,
-    rejectedCertifications: rejectedCerts.count ?? 0
+    rejectedCertifications: rejectedCerts.count ?? 0,
+    expiredCertifications: expiredCerts.count ?? 0
   }
   loading.value = false
 })
@@ -46,8 +59,10 @@ const cards = (): { label: string; value: number; icon: string; to: string | nul
   { label: 'Profesionales', value: stats.value.professionals, icon: '🔧', to: '/users?role=professional', color: 'text-terracota' },
   { label: 'Usuarios bloqueados', value: stats.value.blocked, icon: '🚫', to: '/users?status=blocked', color: 'text-red-500' },
   { label: 'Denuncias pendientes', value: stats.value.pendingReports, icon: '🚩', to: '/reports', color: 'text-amarillo-dark' },
+  { label: 'Retiros por transferir', value: stats.value.pendingWithdrawals, icon: '💸', to: '/withdrawals', color: 'text-azul-acero' },
   { label: 'Certificaciones aprobadas', value: stats.value.approvedCertifications, icon: '✅', to: null, color: 'text-green-600' },
-  { label: 'Certificaciones rechazadas', value: stats.value.rejectedCertifications, icon: '❌', to: null, color: 'text-red-500' }
+  { label: 'Certificaciones rechazadas', value: stats.value.rejectedCertifications, icon: '❌', to: null, color: 'text-red-500' },
+  { label: 'Certificaciones vencidas', value: stats.value.expiredCertifications, icon: '⌛', to: '/profile-validation', color: 'text-terracota' }
 ]
 </script>
 

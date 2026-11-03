@@ -9,7 +9,8 @@ import { useToast } from '@/composables/useToast'
 
 type Row = Record<string, unknown>
 type ProfessionalProfile = Profile & Row
-type CertificationStatus = 'pending' | 'approved' | 'rejected'
+// expired: aprobada pero vencida (la marca la tarea diaria de la app, supabase/sql/09)
+type CertificationStatus = 'pending' | 'approved' | 'rejected' | 'expired'
 type ProfileStatus = 'pending' | 'approved' | 'rejected'
 
 // TODO Agregar en el dashboard cuantas certificaciones se rechazaron y cuantas se aprobaron
@@ -116,12 +117,14 @@ function formatDate(value: string | null): string {
 function statusLabel(status: CertificationStatus): string {
   if (status === 'approved') return 'Aprobada'
   if (status === 'rejected') return 'Rechazada'
+  if (status === 'expired') return 'Vencida'
   return 'Pendiente'
 }
 
-function statusBadgeColor(status: CertificationStatus): 'green' | 'red' | 'yellow' {
+function statusBadgeColor(status: CertificationStatus): 'green' | 'red' | 'yellow' | 'orange' {
   if (status === 'approved') return 'green'
   if (status === 'rejected') return 'red'
+  if (status === 'expired') return 'orange'
   return 'yellow'
 }
 
@@ -129,7 +132,22 @@ function statusBadgeColor(status: CertificationStatus): 'green' | 'red' | 'yello
 function statusCardClasses(status: CertificationStatus): string {
   if (status === 'approved') return 'border-green-200 bg-green-50/40'
   if (status === 'rejected') return 'border-red-200 bg-red-50/40'
+  if (status === 'expired') return 'border-orange-200 bg-orange-50/40'
   return ''
+}
+
+// Perdió la verificación por vencimiento: tenía acreditaciones aprobadas y ya no le queda ninguna vigente
+function lostByExpiry({ profile, certifications }: ProfessionalWithCertifications): boolean {
+  return profile.is_verified == null &&
+    certifications.some(c => c.status === 'expired') &&
+    !certifications.some(c => c.status === 'approved')
+}
+
+// Etiqueta del perfil: "Acreditación vencida" explica por qué volvió a "en proceso"
+function profileBadge(item: ProfessionalWithCertifications): { color: 'green' | 'red' | 'yellow' | 'orange'; label: string } {
+  if (lostByExpiry(item)) return { color: 'orange', label: 'Acreditación vencida' }
+  const status = profileStatus(item.profile)
+  return { color: profileStatusBadgeColor(status), label: profileStatusLabel(status) }
 }
 
 // Estado de verificación del perfil del profesional, según is_verified:
@@ -235,13 +253,17 @@ async function reviewProfile(profile: ProfessionalProfile, decision: ProfileStat
 }
 
 async function reviewCertification(
-  profile: ProfessionalProfile,
+  item: ProfessionalWithCertifications,
   certification: PendingCertification,
   decision: 'approved' | 'rejected'
 ) {
+  const { profile } = item
   const processingId = `certification-${certification.id}`
 
   if (processingIds.value.includes(processingId)) return
+
+  // Si había perdido la verificación porque se le vencieron las acreditaciones, aprobar la renovada lo vuelve a verificar
+  const reverify = decision === 'approved' && lostByExpiry(item)
 
   setProcessing(processingId, true)
 
@@ -279,10 +301,26 @@ async function reviewCertification(
 
     certification.status = decision
 
+    if (reverify) {
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({ is_verified: true })
+        .eq('id', profile.id)
+
+      if (profileError) {
+        throw new Error(`La certificación quedó aprobada, pero no se pudo volver a verificar el perfil: ${profileError.message}`)
+      }
+
+      profile.is_verified = true
+      await log('review_professional_profile', profile.id, { decision: 'approved', reason: 'renewed_certification' })
+    }
+
     toast.success(
-      decision === 'approved'
-        ? 'Certificacion aprobada'
-        : 'Certificacion rechazada'
+      reverify
+        ? 'Certificación aprobada y perfil verificado de nuevo'
+        : decision === 'approved'
+          ? 'Certificacion aprobada'
+          : 'Certificacion rechazada'
     )
   } catch (error: unknown) {
     console.error('Error al revisar certificación:', error)
@@ -418,7 +456,7 @@ async function load() {
         const issuingInstitutionOther = textValue(row, ['issuing_institution_other'])
 
         const status: CertificationStatus = row.is_checked === true
-          ? (row.is_active === true ? 'approved' : 'rejected')
+          ? (row.is_active === true ? (row.is_expired === true ? 'expired' : 'approved') : 'rejected')
           : 'pending'
 
         const certification: PendingCertification = {
@@ -621,8 +659,8 @@ onMounted(load)
               </td>
               <td class="px-4 py-3" @click.stop>
                 <div class="flex items-center gap-2">
-                  <AppBadge :color="profileStatusBadgeColor(profileStatus(item.profile))">
-                    {{ profileStatusLabel(profileStatus(item.profile)) }}
+                  <AppBadge :color="profileBadge(item).color">
+                    {{ profileBadge(item).label }}
                   </AppBadge>
 
                   <!-- Aprobar perfil -->
@@ -794,7 +832,7 @@ onMounted(load)
                               :aria-label="`Aprobar ${certification.name}`"
                               title="Aprobar certificacion"
                               class="grid size-7 place-items-center rounded-md border border-green-700/30 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50"
-                              @click="reviewCertification(item.profile, certification, 'approved')"
+                              @click="reviewCertification(item, certification, 'approved')"
                             >
                               ✓
                             </button>
@@ -804,11 +842,18 @@ onMounted(load)
                               :aria-label="`Rechazar ${certification.name}`"
                               title="Rechazar certificacion"
                               class="grid size-7 place-items-center rounded-md border border-red-700/30 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                              @click="reviewCertification(item.profile, certification, 'rejected')"
+                              @click="reviewCertification(item, certification, 'rejected')"
                             >
                               ×
                             </button>
                           </div>
+                          <!-- Vencida: no se cambia; el profesional sube la renovada -->
+                          <p
+                            v-else-if="certification.status === 'expired'"
+                            class="text-[11px] text-terracota"
+                          >
+                            Venció: el profesional tiene que subir la renovada.
+                          </p>
                           <div
                             v-else
                             class="flex items-center gap-1.5"
@@ -818,7 +863,7 @@ onMounted(load)
                               :disabled="processingIds.includes(`certification-${certification.id}`)"
                               title="Volver a marcar como pendiente"
                               class="text-[11px] font-medium text-azul-medio/60 hover:text-azul-medio hover:underline disabled:opacity-50"
-                              @click="reviewCertification(item.profile, certification, certification.status === 'approved' ? 'rejected' : 'approved')"
+                              @click="reviewCertification(item, certification, certification.status === 'approved' ? 'rejected' : 'approved')"
                             >
                               Cambiar a {{ certification.status === 'approved' ? 'rechazada' : 'aprobada' }}
                             </button>

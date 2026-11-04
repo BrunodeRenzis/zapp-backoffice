@@ -5,9 +5,8 @@ import { supabase } from '@/lib/supabase'
 import { RESPUESTA_PROFESIONAL } from '@/composables/useJobReports'
 import { formatCurrency } from '@/composables/useFormatters'
 import type { IconName } from '@/utils/icons'
-import AppCard from '@/components/AppCard.vue'
+import StatCard from '@/components/StatCard.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
-import AppIcon from '@/components/AppIcon.vue'
 
 const router = useRouter()
 const loading = ref(true)
@@ -21,13 +20,14 @@ const stats = ref({
   rejectedCertifications: 0,
   expiredCertifications: 0,
   earnedThisMonth: 0,
-  activePremium: 0
+  activePremium: 0,
+  pendingRefunds: 0
 })
 
 onMounted(async () => {
   const now = new Date()
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
-  const [clients, pros, blocked, reports, approvedCerts, rejectedCerts, withdrawals, expiredCerts, released, premium] = await Promise.all([
+  const [clients, pros, blocked, reports, approvedCerts, rejectedCerts, withdrawals, expiredCerts, released, premium, refunds] = await Promise.all([
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'client'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'professional'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('is_blocked', true),
@@ -53,7 +53,11 @@ onMounted(async () => {
     // Premium vigente (la cancelada sigue hasta vencer, pero ya no renueva)
     supabase.from('user_subscriptions').select('id', { count: 'exact', head: true })
       .eq('status', 'active')
-      .gt('ends_at', now.toISOString())
+      .gt('ends_at', now.toISOString()),
+    // Reembolsos pendientes: trabajo cancelado con el pago todavía retenido
+    supabase.from('job_payments').select('id, job:jobs!inner(status)', { count: 'exact', head: true })
+      .eq('status', 'approved')
+      .eq('job.status', 'cancelled')
   ])
 
   stats.value = {
@@ -66,22 +70,47 @@ onMounted(async () => {
     rejectedCertifications: rejectedCerts.count ?? 0,
     expiredCertifications: expiredCerts.count ?? 0,
     earnedThisMonth: (released.data ?? []).reduce((acc, p) => acc + Number(p.amount_paid) - Number(p.professional_net), 0),
-    activePremium: premium.count ?? 0
+    activePremium: premium.count ?? 0,
+    pendingRefunds: refunds.count ?? 0
   }
   loading.value = false
 })
 
-const cards = (): { label: string; value: number | string; icon: IconName; to: string | null; color: string }[] => [
-  { label: 'Clientes', value: stats.value.clients, icon: 'user', to: '/users?role=client', color: 'text-azul-acero' },
-  { label: 'Profesionales', value: stats.value.professionals, icon: 'wrench', to: '/users?role=professional', color: 'text-terracota' },
-  { label: 'Usuarios bloqueados', value: stats.value.blocked, icon: 'ban', to: '/users?status=blocked', color: 'text-red-500' },
-  { label: 'Denuncias pendientes', value: stats.value.pendingReports, icon: 'flag', to: '/reports', color: 'text-amarillo-dark' },
-  { label: 'Retiros por transferir', value: stats.value.pendingWithdrawals, icon: 'wallet', to: '/withdrawals', color: 'text-azul-acero' },
-  { label: 'Ganado por Zapp este mes', value: formatCurrency(stats.value.earnedThisMonth), icon: 'credit-card', to: '/payments', color: 'text-green-600' },
-  { label: 'Premium activos', value: stats.value.activePremium, icon: 'bolt', to: '/subscriptions', color: 'text-amarillo-dark' },
-  { label: 'Certificaciones aprobadas', value: stats.value.approvedCertifications, icon: 'check-circle', to: null, color: 'text-green-600' },
-  { label: 'Certificaciones rechazadas', value: stats.value.rejectedCertifications, icon: 'x-circle', to: null, color: 'text-red-500' },
-  { label: 'Certificaciones vencidas', value: stats.value.expiredCertifications, icon: 'hourglass', to: '/profile-validation', color: 'text-terracota' }
+interface Card { label: string; value: number | string; icon: IconName; to: string | null; color: string }
+
+// Agrupadas: primero lo que hay que atender. El color va en el ícono; los números, en el color del texto.
+const groups = (): { title: string; cards: Card[] }[] => [
+  {
+    title: 'Para resolver',
+    cards: [
+      { label: 'Denuncias pendientes', value: stats.value.pendingReports, icon: 'flag', to: '/reports', color: 'text-amarillo-dark' },
+      { label: 'Retiros por transferir', value: stats.value.pendingWithdrawals, icon: 'wallet', to: '/withdrawals?filtro=por-transferir', color: 'text-azul-acero' },
+      { label: 'Reembolsos pendientes', value: stats.value.pendingRefunds, icon: 'alert-triangle', to: '/payments?filtro=reembolsos', color: 'text-red-500' }
+    ]
+  },
+  {
+    title: 'Usuarios',
+    cards: [
+      { label: 'Clientes', value: stats.value.clients, icon: 'user', to: '/users?role=client', color: 'text-azul-acero' },
+      { label: 'Profesionales', value: stats.value.professionals, icon: 'wrench', to: '/users?role=professional', color: 'text-terracota' },
+      { label: 'Usuarios bloqueados', value: stats.value.blocked, icon: 'ban', to: '/users?status=blocked', color: 'text-red-500' }
+    ]
+  },
+  {
+    title: 'Negocio',
+    cards: [
+      { label: 'Ganado por Zapp este mes', value: formatCurrency(stats.value.earnedThisMonth), icon: 'credit-card', to: '/payments', color: 'text-green-600' },
+      { label: 'Premium activos', value: stats.value.activePremium, icon: 'bolt', to: '/subscriptions', color: 'text-amarillo-dark' }
+    ]
+  },
+  {
+    title: 'Acreditaciones',
+    cards: [
+      { label: 'Certificaciones aprobadas', value: stats.value.approvedCertifications, icon: 'check-circle', to: '/profile-validation?certificaciones=aprobadas', color: 'text-green-600' },
+      { label: 'Certificaciones rechazadas', value: stats.value.rejectedCertifications, icon: 'x-circle', to: '/profile-validation?certificaciones=rechazadas', color: 'text-red-500' },
+      { label: 'Certificaciones vencidas', value: stats.value.expiredCertifications, icon: 'hourglass', to: '/profile-validation?certificaciones=vencidas', color: 'text-terracota' }
+    ]
+  }
 ]
 </script>
 
@@ -92,20 +121,22 @@ const cards = (): { label: string; value: number | string; icon: IconName; to: s
 
     <AppSpinner v-if="loading" class="py-16" />
 
-    <div v-else class="grid grid-cols-2 lg:grid-cols-3 gap-4">
-      <AppCard
-        v-for="card in cards()"
-        :key="card.label"
-        :class="card.to ? 'cursor-pointer hover:shadow-md transition-shadow' : ''"
-        @click="card.to && router.push(card.to)"
-      >
-        <!-- Ícono en un círculo del color de la tarjeta, como en la app -->
-        <span :class="['w-10 h-10 mb-3 rounded-full bg-current/10 flex items-center justify-center', card.color]">
-          <AppIcon :name="card.icon" :size="20" />
-        </span>
-        <p :class="['text-3xl font-bold', card.color]">{{ card.value }}</p>
-        <p class="text-sm text-azul-medio mt-1">{{ card.label }}</p>
-      </AppCard>
+    <div v-else class="flex flex-col gap-8">
+      <section v-for="group in groups()" :key="group.title">
+        <h2 class="text-base font-bold text-azul-acero mb-3">{{ group.title }}</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <StatCard
+            v-for="card in group.cards"
+            :key="card.label"
+            :icon="card.icon"
+            :color="card.color"
+            :value="card.value"
+            :label="card.label"
+            :clickable="!!card.to"
+            @click="card.to && router.push(card.to)"
+          />
+        </div>
+      </section>
     </div>
   </div>
 </template>

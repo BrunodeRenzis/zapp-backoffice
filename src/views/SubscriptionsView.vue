@@ -7,7 +7,7 @@ import { formatDate, formatCurrency } from '@/composables/useFormatters'
 import type { Plan, Profile, SubscriptionPayment, UserSubscription } from '@/types/database'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppBadge from '@/components/AppBadge.vue'
-import AppCard from '@/components/AppCard.vue'
+import StatCard from '@/components/StatCard.vue'
 import AppEmptyState from '@/components/AppEmptyState.vue'
 
 // Suscripciones Premium: pase de 30 días que se paga con MercadoPago (supabase/sql/05 de la app).
@@ -31,7 +31,8 @@ const payments = ref<SubscriptionPayment[]>([])
 const plans = ref<Map<string, Plan>>(new Map())
 const users = ref<Map<string, Row['user']>>(new Map())
 const loading = ref(true)
-const filter = ref<'current' | 'expired' | 'all'>('current')
+// current: activas + canceladas que siguen hasta vencer
+const filter = ref<'current' | 'active' | 'cancelled' | 'expired' | 'all'>('current')
 
 const badge: Record<Shown, { color: any; label: string }> = {
   active:    { color: 'green',  label: 'Activa' },
@@ -65,9 +66,12 @@ const rows = computed<Row[]>(() =>
 )
 
 const filtered = computed(() => {
-  const list = filter.value === 'all'
+  const f = filter.value
+  const list = f === 'all'
     ? rows.value
-    : rows.value.filter(r => (filter.value === 'expired') === (r.shown === 'expired'))
+    : f === 'current'
+      ? rows.value.filter(r => r.shown !== 'expired')
+      : rows.value.filter(r => r.shown === f)
   // Las que vencen antes, primero; las vencidas, de la más reciente a la más vieja
   return [...list].sort((a, b) => {
     if ((a.shown === 'expired') !== (b.shown === 'expired')) return a.shown === 'expired' ? 1 : -1
@@ -86,8 +90,7 @@ const stats = computed(() => {
     cancelled: rows.value.filter(r => r.shown === 'cancelled').length,
     endingSoon: rows.value.filter(r => r.daysLeft != null && r.daysLeft <= 7).length,
     monthIncome: thisMonth.reduce((acc, p) => acc + Number(p.amount), 0),
-    monthCount: thisMonth.length,
-    totalIncome: payments.value.reduce((acc, p) => acc + Number(p.amount), 0)
+    monthCount: thisMonth.length
   }
 })
 
@@ -131,29 +134,25 @@ function endsLabel(row: Row): string {
     <AppSpinner v-if="loading" class="py-16" />
 
     <template v-else>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <AppCard>
-          <p class="text-3xl font-bold text-amarillo-dark">{{ stats.active }}</p>
-          <p class="text-sm text-azul-medio mt-1">Premium activos</p>
-        </AppCard>
-        <AppCard>
-          <p class="text-3xl font-bold text-terracota">{{ stats.cancelled }}</p>
-          <p class="text-sm text-azul-medio mt-1">Cancelados que siguen hasta vencer</p>
-        </AppCard>
-        <AppCard>
-          <p class="text-3xl font-bold text-azul-acero">{{ stats.endingSoon }}</p>
-          <p class="text-sm text-azul-medio mt-1">Vencen en los próximos 7 días</p>
-        </AppCard>
-        <AppCard>
-          <p class="text-3xl font-bold text-green-600">{{ formatCurrency(stats.monthIncome) }}</p>
-          <p class="text-sm text-azul-medio mt-1">Cobrado este mes ({{ stats.monthCount }} {{ stats.monthCount === 1 ? 'pago' : 'pagos' }})</p>
-          <p class="text-xs text-azul-medio/80 mt-0.5">{{ formatCurrency(stats.totalIncome) }} desde el principio</p>
-        </AppCard>
+      <!-- Las mismas tarjetas que el Resumen -->
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        <StatCard icon="bolt" color="text-amarillo-dark" :value="stats.active" label="Activos" />
+        <StatCard icon="x-circle" color="text-terracota" :value="stats.cancelled" label="Cancelados" hint="Siguen hasta vencer" />
+        <StatCard icon="hourglass" color="text-azul-acero" :value="stats.endingSoon" label="Vencen en 7 días" />
+        <StatCard
+          icon="credit-card"
+          color="text-green-600"
+          :value="formatCurrency(stats.monthIncome)"
+          label="Cobrado este mes"
+          :hint="`${stats.monthCount} ${stats.monthCount === 1 ? 'pago' : 'pagos'}`"
+        />
       </div>
 
       <div class="flex gap-3 mb-5">
         <select v-model="filter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
-          <option value="current">Vigentes</option>
+          <option value="current">Vigentes (activas y canceladas)</option>
+          <option value="active">Activas</option>
+          <option value="cancelled">Canceladas (siguen hasta vencer)</option>
           <option value="expired">Vencidas</option>
           <option value="all">Todas</option>
         </select>

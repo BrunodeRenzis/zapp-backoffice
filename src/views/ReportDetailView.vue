@@ -120,12 +120,16 @@ onMounted(load)
 
 async function blockReported() {
   if (!report.value || !reported.value) return
-  await supabase.from('profiles').update({
+  const { data, error } = await supabase.from('profiles').update({
     is_blocked: true,
     block_reason: `Tu cuenta fue suspendida tras una denuncia: ${report.value.reason}`,
     blocked_at: new Date().toISOString(),
     blocked_by: auth.user!.id
-  }).eq('id', reported.value.id)
+  }).eq('id', reported.value.id).select('id')
+  // Sin error pero sin filas: la base no lo dejó cambiar (RLS)
+  if (error || !data?.length) {
+    throw new Error(`No se pudo bloquear a ${reported.value.full_name}${error ? `: ${error.message}` : ''}`)
+  }
   await log('block_user', reported.value.id, { via_report: report.value.id })
 }
 
@@ -135,6 +139,7 @@ async function resolve(action: 'block' | 'dismiss') {
   processing.value = true
   try {
     const newStatus = action === 'block' ? 'resolved_blocked' : 'resolved_dismissed'
+    if (action === 'block') await blockReported()
     const { error } = await supabase.from('reports').update({
       status: newStatus,
       reviewed_by: auth.user!.id,
@@ -144,7 +149,6 @@ async function resolve(action: 'block' | 'dismiss') {
     }).in('id', openReports.value.map(r => r.id))
     if (error) throw new Error(error.message)
 
-    if (action === 'block') await blockReported()
     await log('review_report', report.value.reported_id, { report_id: report.value.id, action })
 
     toast.success(action === 'block' ? 'Denuncia resuelta y usuario bloqueado' : 'Denuncia desestimada')
@@ -163,10 +167,18 @@ async function confirmDecision() {
   processing.value = true
   try {
     await resolveJobReport(job.value.id, chosen, adminNotes.value)
-    if (alsoBlock.value) await blockReported()
+    let blockError: string | null = null
+    if (alsoBlock.value) {
+      try {
+        await blockReported()
+      } catch (err: unknown) {
+        blockError = err instanceof Error ? err.message : 'No se pudo bloquear al denunciado'
+      }
+    }
     await log('resolve_job_report', report.value.reported_id, {
-      report_id: report.value.id, job_id: job.value.id, decision: chosen, blocked: alsoBlock.value
+      report_id: report.value.id, job_id: job.value.id, decision: chosen, blocked: alsoBlock.value && !blockError
     })
+    if (blockError) toast.error(`${blockError}. La decisión sobre el pago sí quedó guardada.`)
 
     if (chosen === 'refund') {
       try {
@@ -207,7 +219,8 @@ async function retryRefund() {
 <template>
   <div class="p-8 max-w-4xl">
     <button class="flex items-center gap-1 text-azul-medio text-sm mb-5" @click="router.back()">
-      ← Volver
+      <AppIcon name="arrow-left" :size="16" />
+      Volver
     </button>
 
     <AppSpinner v-if="loading" class="py-16" />

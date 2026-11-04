@@ -3,7 +3,7 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import type { Profile } from '@/types/database'
-import { timeAgo } from '@/composables/useFormatters'
+import { timeAgo, daysSince } from '@/composables/useFormatters'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppIcon from '@/components/AppIcon.vue'
@@ -22,6 +22,8 @@ const roleFilter = ref<'all' | 'client' | 'professional'>(
 const statusFilter = ref<'all' | 'active' | 'blocked'>(
   (route.query.status as any) ?? 'all'
 )
+// Sin entrar hace N días o más (los que nunca entraron también cuentan)
+const lastSeenFilter = ref<'all' | '7' | '15' | '30'>('all')
 
 async function load() {
   loading.value = true
@@ -40,9 +42,17 @@ onMounted(load)
 watch([roleFilter, statusFilter], load)
 
 const filtered = computed(() => {
-  if (!search.value.trim()) return users.value
+  let list = users.value
+  if (lastSeenFilter.value !== 'all') {
+    const min = Number(lastSeenFilter.value)
+    list = list.filter(u => {
+      const d = daysSince(u.last_seen_at)
+      return d === null || d >= min
+    })
+  }
+  if (!search.value.trim()) return list
   const q = search.value.toLowerCase()
-  return users.value.filter(u =>
+  return list.filter(u =>
     u.full_name?.toLowerCase().includes(q) ||
     u.email?.toLowerCase().includes(q) ||
     u.dni?.includes(q)
@@ -53,7 +63,7 @@ const filtered = computed(() => {
 <template>
   <div class="p-8">
     <h1 class="text-2xl font-bold text-dark mb-1">Usuarios</h1>
-    <p class="text-sm text-azul-medio mb-6">{{ filtered.length }} usuarios</p>
+    <p class="text-sm text-azul-medio mb-6">{{ filtered.length }} {{ filtered.length === 1 ? 'usuario' : 'usuarios' }}</p>
 
     <!-- Filtros -->
     <div class="flex flex-wrap items-center gap-3 mb-5">
@@ -73,6 +83,12 @@ const filtered = computed(() => {
         <option value="active">Activos</option>
         <option value="blocked">Bloqueados</option>
       </select>
+      <select v-model="lastSeenFilter" aria-label="Última conexión" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+        <option value="all">Cualquier última conexión</option>
+        <option value="7">Sin entrar hace 7 días o más</option>
+        <option value="15">Sin entrar hace 15 días o más</option>
+        <option value="30">Sin entrar hace 30 días o más</option>
+      </select>
     </div>
 
     <AppSpinner v-if="loading" class="py-16" />
@@ -86,6 +102,7 @@ const filtered = computed(() => {
           <tr>
             <th class="text-left font-semibold px-4 py-3">Nombre</th>
             <th class="text-left font-semibold px-4 py-3">Email</th>
+            <th class="text-left font-semibold px-4 py-3">DNI</th>
             <th class="text-left font-semibold px-4 py-3">Rol</th>
             <th class="text-left font-semibold px-4 py-3">Rating</th>
             <th class="text-left font-semibold px-4 py-3">Última conexión</th>
@@ -101,6 +118,7 @@ const filtered = computed(() => {
           >
             <td class="px-4 py-3 font-medium text-dark">{{ u.full_name }}</td>
             <td class="px-4 py-3 text-azul-medio">{{ u.email }}</td>
+            <td class="px-4 py-3 text-azul-medio whitespace-nowrap">{{ u.dni || '—' }}</td>
             <td class="px-4 py-3">
               <AppBadge :color="u.role === 'professional' ? 'orange' : 'blue'">
                 {{ u.role === 'professional' ? 'Profesional' : 'Cliente' }}

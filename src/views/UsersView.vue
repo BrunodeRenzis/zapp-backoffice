@@ -6,6 +6,8 @@ import type { Profile } from '@/types/database'
 import { timeAgo } from '@/composables/useFormatters'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppBadge from '@/components/AppBadge.vue'
+import AppIcon from '@/components/AppIcon.vue'
+import AppEmptyState from '@/components/AppEmptyState.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -75,12 +77,10 @@ const filtered = computed(() => {
 
     <AppSpinner v-if="loading" class="py-16" />
 
-    <div v-else-if="!filtered.length" class="text-center py-16 text-azul-medio">
-      No se encontraron usuarios con esos filtros.
-    </div>
+    <AppEmptyState v-else-if="!filtered.length" icon="search" title="No se encontraron usuarios" text="Probá con otra búsqueda o con otros filtros." />
 
     <!-- Tabla -->
-    <div v-else class="bg-white rounded-lg border border-azul-medio/20 overflow-hidden">
+    <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>
@@ -106,7 +106,7 @@ const filtered = computed(() => {
                 {{ u.role === 'professional' ? 'Profesional' : 'Cliente' }}
               </AppBadge>
             </td>
-            <td class="px-4 py-3 text-azul-medio">⭐ {{ Number(u.rating_avg ?? 0).toFixed(1) }}</td>
+            <td class="px-4 py-3 text-azul-medio"><span class="inline-flex items-center gap-1"><AppIcon name="star" :size="14" filled class="text-amarillo" /> {{ Number(u.rating_avg ?? 0).toFixed(1) }}</span></td>
             <td class="px-4 py-3 text-azul-medio">{{ timeAgo(u.last_seen_at) }}</td>
             <td class="px-4 py-3">
               <AppBadge :color="u.is_blocked ? 'red' : 'green'">

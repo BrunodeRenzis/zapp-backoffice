@@ -13,11 +13,22 @@
   --color-azul-acero-dark: #2B4870;
   --color-dark: #1E2A35;
 
-  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  /* Las mismas de la app: Montserrat para el texto, Arvo para los títulos */
+  --font-sans: 'Montserrat', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Arvo', Georgia, serif;
 
   --radius-sm: 0.375rem;
   --radius-md: 0.625rem;
   --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+
+  /* Radio de todos los botones (clase rounded-button): píldora, como en la app */
+  --radius-button: 9999px;
+}
+
+/* Títulos en Arvo, como en la app */
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
 }
 
 html, body {

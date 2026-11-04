@@ -100,6 +100,58 @@ export interface JobPayment {
   refunded_at: string | null
 }
 
+// Pago de un trabajo completo (supabase/sql/01 de la app), para Pagos y comisiones
+export interface JobPaymentDetail extends JobPayment {
+  client_id: string
+  professional_id: string
+  // Monto del presupuesto; el cliente paga amount_paid (amount − descuento por referidos)
+  amount: number
+  discount_amount: number
+  platform_fee: number
+  created_at: string
+  // Joined
+  job?: { id: string; title: string; status: JobStatus } | null
+  client?: Pick<Profile, 'full_name' | 'email'> | null
+  professional?: Pick<Profile, 'full_name' | 'email'> | null
+}
+
+// Comisión de la plataforma (una sola fila). premium_fee_percent: la que pagan los profesionales Premium
+export interface PlatformSettings {
+  id: string
+  platform_fee_percent: number
+  premium_fee_percent: number
+  updated_at: string | null
+  updated_by: string | null
+}
+
+// Premium: pase de 30 días (supabase/sql/05 de la app)
+export type SubscriptionStatus = 'active' | 'inactive' | 'cancelled' | 'expired'
+
+export interface Plan {
+  id: string
+  name: string
+  price: number
+  is_active: boolean
+}
+
+export interface UserSubscription {
+  id: string
+  user_id: string
+  plan_id: string
+  status: SubscriptionStatus
+  starts_at: string
+  ends_at: string | null
+  created_at: string
+}
+
+export interface SubscriptionPayment {
+  mp_payment_id: string
+  user_id: string
+  plan_id: string
+  amount: number
+  created_at: string
+}
+
 // Pedido de retiro del saldo de un profesional (supabase/sql/01 y 16 de la app)
 export type WithdrawalStatus = 'requested' | 'paid' | 'rejected'
 

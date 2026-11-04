@@ -6,11 +6,14 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useToast } from '@/composables/useToast'
 import { useAudit } from '@/composables/useAudit'
 import { formatDate, timeAgo } from '@/composables/useFormatters'
+import { withPeople } from '@/composables/useJobReports'
 import type { Profile, Report } from '@/types/database'
 import AppCard from '@/components/AppCard.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
+import AppIcon from '@/components/AppIcon.vue'
+import AppEmptyState from '@/components/AppEmptyState.vue'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -29,11 +32,11 @@ async function load() {
   loading.value = true
   const [{ data: profile }, { data: reports }] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', props.id).single(),
-    supabase.from('reports').select('*, reporter:profiles!reports_reporter_id_fkey(full_name, role)')
+    supabase.from('reports').select('*')
       .eq('reported_id', props.id).order('created_at', { ascending: false })
   ])
   user.value = profile as Profile
-  reportsAgainst.value = (reports as Report[]) ?? []
+  reportsAgainst.value = await withPeople((reports as Report[]) ?? [])
   loading.value = false
 }
 
@@ -113,15 +116,17 @@ async function unblockUser() {
         </div>
 
         <AppButton v-if="!user.is_blocked" variant="danger" :loading="processing" @click="showBlockModal = true">
-          🚫 Bloquear usuario
+          <AppIcon name="ban" :size="16" />
+          Bloquear usuario
         </AppButton>
         <AppButton v-else variant="secondary" :loading="processing" @click="unblockUser">
-          ✓ Desbloquear
+          <AppIcon name="lock-open" :size="16" />
+          Desbloquear
         </AppButton>
       </div>
 
       <!-- Aviso de bloqueo -->
-      <div v-if="user.is_blocked" class="mb-5 p-4 bg-red-50 border border-red-200 rounded-lg">
+      <div v-if="user.is_blocked" class="mb-5 p-4 bg-red-50 border border-red-200 rounded-xl">
         <p class="font-semibold text-red-700 text-sm">Usuario bloqueado</p>
         <p class="text-sm text-red-600 mt-1">Motivo: {{ user.block_reason }}</p>
         <p class="text-xs text-red-400 mt-1">Bloqueado el {{ formatDate(user.blocked_at) }}</p>
@@ -144,7 +149,7 @@ async function unblockUser() {
         <AppCard>
           <h2 class="text-sm font-semibold text-dark mb-3">Métricas</h2>
           <dl class="flex flex-col gap-2 text-sm">
-            <div class="flex justify-between"><dt class="text-azul-medio">Calificación</dt><dd class="text-dark">⭐ {{ Number(user.rating_avg ?? 0).toFixed(1) }} ({{ user.rating_count }})</dd></div>
+            <div class="flex justify-between"><dt class="text-azul-medio">Calificación</dt><dd class="flex items-center gap-1 text-dark"><AppIcon name="star" :size="14" filled class="text-amarillo" /> {{ Number(user.rating_avg ?? 0).toFixed(1) }} ({{ user.rating_count }})</dd></div>
             <div class="flex justify-between"><dt class="text-azul-medio">Trabajos cancelados</dt><dd class="text-dark">{{ user.cancelled_jobs_count }}</dd></div>
             <div class="flex justify-between"><dt class="text-azul-medio">Última conexión</dt><dd class="text-dark">{{ timeAgo(user.last_seen_at) }}</dd></div>
             <div class="flex justify-between"><dt class="text-azul-medio">Registrado</dt><dd class="text-dark">{{ formatDate(user.created_at) }}</dd></div>
@@ -158,9 +163,7 @@ async function unblockUser() {
           Denuncias recibidas
           <span class="text-azul-medio font-normal">({{ reportsAgainst.length }})</span>
         </h2>
-        <div v-if="!reportsAgainst.length" class="text-sm text-azul-medio py-2">
-          Este usuario no tiene denuncias.
-        </div>
+        <AppEmptyState v-if="!reportsAgainst.length" compact icon="flag" title="Sin denuncias" text="Este usuario no recibió ninguna denuncia." />
         <div v-else class="flex flex-col gap-2">
           <button
             v-for="r in reportsAgainst"
@@ -184,7 +187,7 @@ async function unblockUser() {
 
     <!-- Modal bloqueo -->
     <div v-if="showBlockModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="showBlockModal = false">
-      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
         <h3 class="text-lg font-bold text-dark mb-1">Bloquear usuario</h3>
         <p class="text-sm text-azul-medio mb-4">
           El usuario verá este mensaje al intentar ingresar. Escribí el motivo del bloqueo:

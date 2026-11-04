@@ -30,6 +30,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'reports', name: 'reports', component: () => import('@/views/ReportsView.vue') },
       { path: 'reports/:id', name: 'report-detail', component: () => import('@/views/ReportDetailView.vue'), props: true },
       { path: 'withdrawals', name: 'withdrawals', component: () => import('@/views/WithdrawalsView.vue') },
+      { path: 'payments', name: 'payments', component: () => import('@/views/PaymentsView.vue') },
+      { path: 'subscriptions', name: 'subscriptions', component: () => import('@/views/SubscriptionsView.vue') },
       { path: 'inactive', name: 'inactive', component: () => import('@/views/InactiveUsersView.vue') },
       {
         path: 'admins',

@@ -4,11 +4,14 @@ import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import type { Report, ReportStatus } from '@/types/database'
 import { timeAgo } from '@/composables/useFormatters'
-import { RESPUESTA_PROFESIONAL, groupReportsByJob } from '@/composables/useJobReports'
+import { RESPUESTA_PROFESIONAL, groupReportsByJob, withPeople } from '@/composables/useJobReports'
+import { useToast } from '@/composables/useToast'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppBadge from '@/components/AppBadge.vue'
+import AppEmptyState from '@/components/AppEmptyState.vue'
 
 const router = useRouter()
+const toast = useToast()
 const reports = ref<Report[]>([])
 const loading = ref(true)
 const statusFilter = ref<'all' | ReportStatus>('all')
@@ -29,17 +32,14 @@ const filteredRows = computed(() =>
 
 async function load() {
   loading.value = true
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('reports')
-    .select(`
-      *,
-      reporter:profiles!reports_reporter_id_fkey(full_name, role),
-      reported:profiles!reports_reported_id_fkey(full_name, role),
-      job:jobs(id, title, status)
-    `)
+    .select('*, job:jobs(id, title, status)')
     .order('created_at', { ascending: false })
 
-  reports.value = (data as Report[]) ?? []
+  // Si falla, que se vea: si no, la lista queda vacía como si no hubiera denuncias
+  if (error) toast.error(`No se pudieron cargar las denuncias: ${error.message}`)
+  reports.value = await withPeople((data as Report[]) ?? [])
   loading.value = false
 }
 
@@ -64,11 +64,9 @@ onMounted(load)
 
     <AppSpinner v-if="loading" class="py-16" />
 
-    <div v-else-if="!filteredRows.length" class="text-center py-16 text-azul-medio">
-      No hay denuncias con ese filtro.
-    </div>
+    <AppEmptyState v-else-if="!filteredRows.length" icon="flag" title="No hay denuncias con ese filtro" />
 
-    <div v-else class="bg-white rounded-lg border border-azul-medio/20 overflow-hidden">
+    <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>

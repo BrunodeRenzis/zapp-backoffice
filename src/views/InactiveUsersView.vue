@@ -9,6 +9,8 @@ import type { Profile } from '@/types/database'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppBadge from '@/components/AppBadge.vue'
+import AppIcon from '@/components/AppIcon.vue'
+import AppEmptyState from '@/components/AppEmptyState.vue'
 
 const router = useRouter()
 const toast = useToast()
@@ -92,17 +94,16 @@ async function queueAll() {
         class="ml-auto"
         @click="queueAll"
       >
-        📨 Encolar a todos ({{ inactiveUsers.length }})
+        <AppIcon name="send" :size="14" />
+        Encolar a todos ({{ inactiveUsers.length }})
       </AppButton>
     </div>
 
     <AppSpinner v-if="loading" class="py-16" />
 
-    <div v-else-if="!inactiveUsers.length" class="text-center py-16 text-azul-medio">
-      No hay usuarios inactivos con ese criterio. 🎉
-    </div>
+    <AppEmptyState v-else-if="!inactiveUsers.length" icon="moon" title="No hay usuarios inactivos" :text="`Nadie lleva ${minDays} días o más sin entrar.`" />
 
-    <div v-else class="bg-white rounded-lg border border-azul-medio/20 overflow-hidden">
+    <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>
@@ -128,7 +129,8 @@ async function queueAll() {
             <td class="px-4 py-3 text-azul-medio">{{ timeAgo(u.last_seen_at) }}</td>
             <td class="px-4 py-3 text-right">
               <AppButton size="sm" variant="ghost" :loading="queuingId === u.id" @click="queueNotification(u)">
-                📨 Notificar
+                <AppIcon name="send" :size="14" />
+                Notificar
               </AppButton>
             </td>
           </tr>

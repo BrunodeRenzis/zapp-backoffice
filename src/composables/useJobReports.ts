@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase'
-import type { Report, ReportStatus } from '@/types/database'
+import type { Profile, Report, ReportStatus } from '@/types/database'
 
 // Motivo con el que la app guarda la versión del profesional ante la denuncia del cliente
 export const RESPUESTA_PROFESIONAL = 'Respuesta a la denuncia del cliente'
@@ -42,6 +42,16 @@ export function groupReportsByJob(reports: Report[]): ReportRow[] {
   // Primero las que tuvieron movimiento más reciente
   const latest = (row: ReportRow) => row.reports[row.reports.length - 1].created_at
   return rows.sort((a, b) => latest(b).localeCompare(latest(a)))
+}
+
+// En la base, reports no tiene relación con profiles (no se puede pedir reporter:profiles(...)):
+// los nombres se traen aparte y se agregan como reporter / reported.
+export async function withPeople(reports: Report[]): Promise<Report[]> {
+  const ids = [...new Set(reports.flatMap(r => [r.reporter_id, r.reported_id]).filter(Boolean))]
+  if (!ids.length) return reports
+  const { data } = await supabase.from('profiles').select('id, full_name, role, email').in('id', ids)
+  const byId = new Map(((data ?? []) as Profile[]).map(p => [p.id, p]))
+  return reports.map(r => ({ ...r, reporter: byId.get(r.reporter_id), reported: byId.get(r.reported_id) }))
 }
 
 export function isOpen(report: Report): boolean {

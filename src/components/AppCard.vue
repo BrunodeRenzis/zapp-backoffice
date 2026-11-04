@@ -1,5 +1,5 @@
 <template>
-  <div class="bg-white rounded-lg border border-azul-medio/20 p-4 shadow-sm">
+  <div class="bg-white rounded-xl border border-black/10 p-4 shadow-sm">
     <slot />
   </div>
 </template>

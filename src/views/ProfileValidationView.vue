@@ -6,6 +6,7 @@ import AppBadge from '@/components/AppBadge.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
 import { useAudit } from '@/composables/useAudit'
 import { useToast } from '@/composables/useToast'
+import AppIcon from '@/components/AppIcon.vue'
 
 type Row = Record<string, unknown>
 type ProfessionalProfile = Profile & Row
@@ -319,8 +320,8 @@ async function reviewCertification(
       reverify
         ? 'Certificación aprobada y perfil verificado de nuevo'
         : decision === 'approved'
-          ? 'Certificacion aprobada'
-          : 'Certificacion rechazada'
+          ? 'Certificación aprobada'
+          : 'Certificación rechazada'
     )
   } catch (error: unknown) {
     console.error('Error al revisar certificación:', error)
@@ -328,7 +329,7 @@ async function reviewCertification(
     toast.error(
       error instanceof Error
         ? error.message
-        : 'No se pudo actualizar la certificacion'
+        : 'No se pudo actualizar la certificación'
     )
   } finally {
     setProcessing(processingId, false)
@@ -461,7 +462,7 @@ async function load() {
 
         const certification: PendingCertification = {
           id: realId,
-          name: textValue(row, ['professional_title'], 'Certificacion'),
+          name: textValue(row, ['professional_title'], 'Certificación'),
           category:
             categoryNames.get(categoryId) ??
             textValue(row, ['category', 'rubro'], categoryId || 'Sin rubro'),
@@ -523,7 +524,7 @@ onMounted(load)
     <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
       <div>
         <h1 class="text-2xl font-bold text-dark mb-1">
-          Validacion de perfil y certificaciones
+          Validación de perfil y certificaciones
         </h1>
         <p class="text-sm text-azul-medio">
           {{ filteredProfessionals.length }} profesionales
@@ -535,7 +536,7 @@ onMounted(load)
           <input
             v-model="search"
             type="search"
-            placeholder="Nombre, email o telefono"
+            placeholder="Nombre, email o teléfono"
             class="min-w-60 rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm text-dark focus:outline-none focus:ring-2 focus:ring-azul-acero"
           />
         </label>
@@ -573,7 +574,7 @@ onMounted(load)
     </div>
     <div
       v-else
-      class="mt-5 overflow-x-auto rounded-lg border border-azul-medio/20 bg-white"
+      class="mt-5 overflow-x-auto rounded-xl border border-black/10 bg-white shadow-sm"
     >
       <table class="w-full min-w-[1050px] text-sm">
         <thead class="bg-crema-dark/50 text-left text-xs uppercase text-azul-medio">
@@ -582,10 +583,10 @@ onMounted(load)
             <th class="px-4 py-3 font-semibold">Contacto</th>
             <th class="px-4 py-3 font-semibold">Rubro(s)</th>
             <th class="px-4 py-3 font-semibold">Premium</th>
-            <th class="px-4 py-3 font-semibold">Ubicacion</th>
-            <th class="px-4 py-3 font-semibold">Calificacion</th>
+            <th class="px-4 py-3 font-semibold">Ubicación</th>
+            <th class="px-4 py-3 font-semibold">Calificación</th>
             <th class="px-4 py-3 font-semibold">Certificaciones</th>
-            <th class="px-4 py-3 font-semibold">Validacion</th>
+            <th class="px-4 py-3 font-semibold">Validación</th>
           </tr>
         </thead>
         <tbody>
@@ -648,7 +649,7 @@ onMounted(load)
                   "
                   @click.stop="toggleExpanded(item.profile.id)"
                 >
-                  {{ item.certifications.length }} certificacion(es)
+                  {{ item.certifications.length }} {{ item.certifications.length === 1 ? 'certificación' : 'certificaciones' }}
                   <span class="text-[10px]">
                     {{ expandedProfileIds.includes(item.profile.id) ? '▲' : '▼' }}
                   </span>
@@ -670,11 +671,11 @@ onMounted(load)
                     :aria-pressed="profileStatus(item.profile) === 'approved'"
                     :aria-label="`Aprobar perfil de ${item.profile.full_name}`"
                     title="Aprobar perfil"
-                    class="grid size-8 place-items-center border text-lg font-semibold transition-colors disabled:opacity-50"
+                    class="grid size-8 place-items-center rounded-full border text-lg font-semibold transition-colors disabled:opacity-50"
                     :class="profileButtonClasses(item.profile, 'approved')"
                     @click="reviewProfile(item.profile, 'approved')"
                   >
-                    ✓
+                    <AppIcon name="check" :size="16" />
                   </button>
 
                   <!-- Marcar perfil como "en proceso" -->
@@ -684,7 +685,7 @@ onMounted(load)
                     :aria-pressed="profileStatus(item.profile) === 'pending'"
                     :aria-label="`Marcar en proceso el perfil de ${item.profile.full_name}`"
                     title="Marcar en proceso"
-                    class="grid size-8 place-items-center border transition-colors disabled:opacity-50"
+                    class="grid size-8 place-items-center rounded-full border transition-colors disabled:opacity-50"
                     :class="profileButtonClasses(item.profile, 'pending')"
                     @click="reviewProfile(item.profile, 'pending')"
                   >
@@ -710,11 +711,11 @@ onMounted(load)
                     :aria-pressed="profileStatus(item.profile) === 'rejected'"
                     :aria-label="`Rechazar perfil de ${item.profile.full_name}`"
                     title="Rechazar perfil"
-                    class="grid size-8 place-items-center border text-lg font-semibold transition-colors disabled:opacity-50"
+                    class="grid size-8 place-items-center rounded-full border text-lg font-semibold transition-colors disabled:opacity-50"
                     :class="profileButtonClasses(item.profile, 'rejected')"
                     @click="reviewProfile(item.profile, 'rejected')"
                   >
-                    ×
+                    <AppIcon name="x" :size="16" />
                   </button>
                 </div>
               </td>
@@ -743,7 +744,7 @@ onMounted(load)
                   <div
                     v-for="(certifications, category) in certificationGroups(item.certifications)"
                     :key="category"
-                    class="rounded-lg border border-azul-medio/15 bg-white shadow-sm"
+                    class="rounded-xl border border-black/10 bg-white shadow-sm"
                   >
                     <div class="flex items-center justify-between border-b border-azul-medio/10 bg-azul-medio/5 px-4 py-2.5">
                       <h4 class="text-sm font-semibold text-dark">{{ category }}</h4>
@@ -830,21 +831,21 @@ onMounted(load)
                               type="button"
                               :disabled="processingIds.includes(`certification-${certification.id}`)"
                               :aria-label="`Aprobar ${certification.name}`"
-                              title="Aprobar certificacion"
-                              class="grid size-7 place-items-center rounded-md border border-green-700/30 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50"
+                              title="Aprobar certificación"
+                              class="grid size-7 place-items-center rounded-full border border-green-700/30 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50"
                               @click="reviewCertification(item, certification, 'approved')"
                             >
-                              ✓
+                              <AppIcon name="check" :size="14" />
                             </button>
                             <button
                               type="button"
                               :disabled="processingIds.includes(`certification-${certification.id}`)"
                               :aria-label="`Rechazar ${certification.name}`"
-                              title="Rechazar certificacion"
-                              class="grid size-7 place-items-center rounded-md border border-red-700/30 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                              title="Rechazar certificación"
+                              class="grid size-7 place-items-center rounded-full border border-red-700/30 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                               @click="reviewCertification(item, certification, 'rejected')"
                             >
-                              ×
+                              <AppIcon name="x" :size="14" />
                             </button>
                           </div>
                           <!-- Vencida: no se cambia; el profesional sube la renovada -->

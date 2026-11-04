@@ -6,12 +6,13 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useToast } from '@/composables/useToast'
 import { useAudit } from '@/composables/useAudit'
 import { formatDate, formatCurrency } from '@/composables/useFormatters'
-import { RESPUESTA_PROFESIONAL, isOpen, resolveJobReport, refundJobPayment } from '@/composables/useJobReports'
+import { RESPUESTA_PROFESIONAL, isOpen, resolveJobReport, refundJobPayment, withPeople } from '@/composables/useJobReports'
 import type { Report, Profile, Job, JobPayment, JobStatus, JobPaymentStatus } from '@/types/database'
 import AppCard from '@/components/AppCard.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
+import AppIcon from '@/components/AppIcon.vue'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -94,7 +95,7 @@ async function load() {
     if (report.value.job_id) {
       const [{ data: reports }, { data: jobRow }, { data: payments }] = await Promise.all([
         supabase.from('reports')
-          .select('*, reporter:profiles!reports_reporter_id_fkey(full_name, role)')
+          .select('*')
           .eq('job_id', report.value.job_id)
           .order('created_at'),
         supabase.from('jobs')
@@ -107,7 +108,7 @@ async function load() {
           .order('created_at', { ascending: false })
           .limit(1)
       ])
-      jobReports.value = (reports as Report[]) ?? []
+      jobReports.value = await withPeople((reports as Report[]) ?? [])
       job.value = jobRow as Job | null
       payment.value = (payments as JobPayment[] | null)?.[0] ?? null
     }
@@ -243,7 +244,7 @@ async function retryRefund() {
           </button>
           <p class="text-sm text-azul-medio">{{ reported.email }}</p>
           <p class="text-xs text-azul-medio/60 mt-1">
-            {{ reported.role }} · ⭐ {{ Number(reported.rating_avg ?? 0).toFixed(1) }} · {{ reported.cancelled_jobs_count }} cancelados
+            {{ reported.role }} · <AppIcon name="star" :size="12" filled class="inline-block align-[-1px] text-amarillo" /> {{ Number(reported.rating_avg ?? 0).toFixed(1) }} · {{ reported.cancelled_jobs_count }} cancelados
           </p>
         </AppCard>
       </div>
@@ -393,7 +394,8 @@ async function retryRefund() {
             Desestimar denuncia
           </AppButton>
           <AppButton variant="danger" full :loading="processing" @click="resolve('block')">
-            🚫 Bloquear al denunciado
+            <AppIcon name="ban" :size="16" />
+            Bloquear al denunciado
           </AppButton>
         </div>
       </AppCard>
@@ -409,7 +411,7 @@ async function retryRefund() {
 
     <!-- Confirmación de la decisión sobre el pago -->
     <div v-if="decision" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="decision = null">
-      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
         <h3 class="text-lg font-bold text-dark mb-1">
           {{ decision === 'release' ? 'Liberar el pago al profesional' : 'Devolver el pago al cliente' }}
         </h3>

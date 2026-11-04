@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useToast } from '@/composables/useToast'
 import AppInput from '@/components/AppInput.vue'
 import AppButton from '@/components/AppButton.vue'
+import ZappLogo from '@/components/ZappLogo.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -25,12 +26,12 @@ async function submit() {
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-dark px-4">
+  <div class="min-h-screen flex items-center justify-center bg-azul-acero px-4">
     <div class="w-full max-w-md">
       <div class="text-center mb-8">
-        <span class="text-amarillo text-4xl font-bold">Z</span>
-        <h1 class="text-2xl font-bold text-white mt-2">Zapp Backoffice</h1>
-        <p class="text-sm text-white/50 mt-1">Acceso exclusivo para administradores</p>
+        <ZappLogo :size="56" class="mx-auto" />
+        <h1 class="text-2xl font-bold text-white mt-4">Zapp Backoffice</h1>
+        <p class="text-sm text-white/75 mt-1">Acceso exclusivo para administradores</p>
       </div>
 
       <div class="bg-white rounded-xl p-6 shadow-xl">
@@ -43,7 +44,7 @@ async function submit() {
         </form>
       </div>
 
-      <p class="text-center text-xs text-white/30 mt-6">
+      <p class="text-center text-xs text-white/60 mt-6">
         Si no tenés acceso, contactá a un super administrador.
       </p>
     </div>

@@ -9,6 +9,7 @@ import type { WithdrawalRequest, WithdrawalStatus } from '@/types/database'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppButton from '@/components/AppButton.vue'
+import AppEmptyState from '@/components/AppEmptyState.vue'
 
 // Pedidos de retiro de los profesionales: alguien de Zapp transfiere desde MercadoPago y lo marca acá.
 // Al rechazar, el monto vuelve solo al saldo del profesional (supabase/sql/16 de la app).
@@ -112,11 +113,9 @@ async function confirm() {
 
     <AppSpinner v-if="loading" class="py-16" />
 
-    <div v-else-if="!filtered.length" class="text-center py-16 text-azul-medio">
-      No hay pedidos de retiro con ese filtro.
-    </div>
+    <AppEmptyState v-else-if="!filtered.length" icon="wallet" title="No hay pedidos de retiro con ese filtro" />
 
-    <div v-else class="bg-white rounded-lg border border-azul-medio/20 overflow-hidden">
+    <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>
@@ -160,7 +159,7 @@ async function confirm() {
 
     <!-- Confirmación -->
     <div v-if="current" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="current = null">
-      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
         <h3 class="text-lg font-bold text-dark mb-1">
           {{ decision === 'paid' ? 'Marcar como transferido' : 'Rechazar el retiro' }}
         </h3>

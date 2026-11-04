@@ -9,6 +9,7 @@ import AppButton from '@/components/AppButton.vue'
 import AppInput from '@/components/AppInput.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
+import AppIcon from '@/components/AppIcon.vue'
 
 interface AdminRow {
   user_id: string
@@ -125,15 +126,16 @@ async function revokeAdmin(row: AdminRow) {
           Otorgar admin
         </AppButton>
       </form>
-      <p class="text-[11px] text-azul-medio/60 mt-3">
-        💡 Para crear administradores nuevos sin cuenta en la app se necesita una Edge Function con service_role (pendiente).
+      <p class="flex items-start gap-1.5 text-[11px] text-azul-medio/80 mt-3">
+        <AppIcon name="info" :size="14" class="mt-px" />
+        Para crear administradores nuevos sin cuenta en la app se necesita una Edge Function con service_role (pendiente).
       </p>
     </AppCard>
 
     <!-- Lista -->
     <AppSpinner v-if="loading" class="py-12" />
 
-    <div v-else class="bg-white rounded-lg border border-azul-medio/20 overflow-hidden">
+    <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>

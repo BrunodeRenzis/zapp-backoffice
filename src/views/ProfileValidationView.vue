@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import type { Profile } from '@/types/database'
 import AppBadge from '@/components/AppBadge.vue'
@@ -7,6 +8,7 @@ import AppSpinner from '@/components/AppSpinner.vue'
 import { useAudit } from '@/composables/useAudit'
 import { useToast } from '@/composables/useToast'
 import AppIcon from '@/components/AppIcon.vue'
+import CategoriesCell from '@/components/CategoriesCell.vue'
 
 type Row = Record<string, unknown>
 type ProfessionalProfile = Profile & Row
@@ -44,30 +46,66 @@ const errorMessage = ref('')
 const certificationNotice = ref('')
 const search = ref('')
 const categoryFilter = ref('all')
+// Certificaciones: con alguna en cierto estado, con alguna cargada o sin ninguna
+type CertFilter = 'all' | CertificationStatus | 'any' | 'none'
+// ?certificaciones=aprobadas|rechazadas|vencidas|pendientes (las tarjetas del Resumen)
+const DESDE_RESUMEN: Record<string, CertFilter> = { aprobadas: 'approved', rechazadas: 'rejected', vencidas: 'expired', pendientes: 'pending' }
+const certFilter = ref<CertFilter>(DESDE_RESUMEN[String(useRoute().query.certificaciones ?? '')] ?? 'all')
+// Estado de la validación del perfil (la etiqueta de la columna Estado)
+type ProfileState = 'approved' | 'pending' | 'rejected' | 'expired'
+const stateFilter = ref<'all' | ProfileState>('all')
+// Rubros activos de service_categories: el filtro los muestra todos, no solo los que ya tienen profesionales
+const allCategoryNames = ref<string[]>([])
 const expandedProfileIds = ref<string[]>([])
 const processingIds = ref<string[]>([])
 const toast = useToast()
 const { log } = useAudit()
 
-const categories = computed(() => [...new Set(
-  professionals.value.flatMap(({ categories, certifications }) => [
+const categories = computed(() => [...new Set([
+  ...allCategoryNames.value,
+  ...professionals.value.flatMap(({ categories, certifications }) => [
     ...categories,
     ...certifications.map(certification => certification.category)
   ])
-)].sort((left, right) => left.localeCompare(right, 'es')))
+])].sort((left, right) => left.localeCompare(right, 'es')))
 
 const filteredProfessionals = computed(() => professionals.value.filter(({ profile, categories, certifications }) => {
   const query = search.value.trim().toLocaleLowerCase('es')
   const matchesSearch = !query || [profile.full_name, profile.email, profile.phone, profile.professional_title]
     .some(value => (value as string | null)?.toLocaleLowerCase('es').includes(query))
 
-  const matchesCategory =
-    categoryFilter.value === 'all' ||
-    categories.includes(categoryFilter.value) ||
-    certifications.some(certification => certification.category === categoryFilter.value)
+  // Solo quienes ofrecen el rubro (una certificación de un rubro que no ofrece no cuenta)
+  const matchesCategory = categoryFilter.value === 'all' || categories.includes(categoryFilter.value)
 
-  return matchesSearch && matchesCategory
+  const matchesCert = matchesCertFilter({ profile, categories, certifications }, certFilter.value)
+  const matchesState = stateFilter.value === 'all' || profileState({ profile, categories, certifications }) === stateFilter.value
+
+  return matchesSearch && matchesCategory && matchesCert && matchesState
 }))
+
+// Con un rubro filtrado, ese va primero en la celda (y los demás quedan en el desplegable)
+function orderedCategories(categories: string[]): string[] {
+  const selected = categoryFilter.value
+  if (selected === 'all' || !categories.includes(selected)) return categories
+  return [selected, ...categories.filter(category => category !== selected)]
+}
+
+function matchesCertFilter(item: ProfessionalWithCertifications, filter: CertFilter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'any') return item.certifications.length > 0
+  if (filter === 'none') return item.certifications.length === 0
+  return item.certifications.some(certification => certification.status === filter)
+}
+
+// Cuántos profesionales hay en cada opción de los filtros (sobre todos, sin contar los otros filtros)
+const certCounts = computed(() => Object.fromEntries(
+  (['pending', 'approved', 'expired', 'rejected', 'any', 'none'] as CertFilter[])
+    .map(filter => [filter, professionals.value.filter(item => matchesCertFilter(item, filter)).length])
+) as Record<string, number>)
+const stateCounts = computed(() => Object.fromEntries(
+  (['approved', 'pending', 'rejected', 'expired'] as ProfileState[])
+    .map(state => [state, professionals.value.filter(item => profileState(item) === state).length])
+) as Record<string, number>)
 
 function premiumLabel(profile: ProfessionalProfile): string {
   for (const key of ['is_premium', 'premium']) {
@@ -144,9 +182,13 @@ function lostByExpiry({ profile, certifications }: ProfessionalWithCertification
     !certifications.some(c => c.status === 'approved')
 }
 
-// Etiqueta del perfil: "Acreditación vencida" explica por qué volvió a "en proceso"
+// Etiqueta del perfil: "Vencida" explica por qué volvió a "en proceso" (se le vencieron las acreditaciones)
+function profileState(item: ProfessionalWithCertifications): ProfileState {
+  return lostByExpiry(item) ? 'expired' : profileStatus(item.profile)
+}
+
 function profileBadge(item: ProfessionalWithCertifications): { color: 'green' | 'red' | 'yellow' | 'orange'; label: string } {
-  if (lostByExpiry(item)) return { color: 'orange', label: 'Acreditación vencida' }
+  if (lostByExpiry(item)) return { color: 'orange', label: 'Vencida' }
   const status = profileStatus(item.profile)
   return { color: profileStatusBadgeColor(status), label: profileStatusLabel(status) }
 }
@@ -162,8 +204,8 @@ function profileStatus(profile: ProfessionalProfile): ProfileStatus {
 }
 
 function profileStatusLabel(status: ProfileStatus): string {
-  if (status === 'approved') return 'Verificado'
-  if (status === 'rejected') return 'Rechazado'
+  if (status === 'approved') return 'Verificada'
+  if (status === 'rejected') return 'Rechazada'
   return 'En proceso'
 }
 
@@ -387,6 +429,10 @@ async function load() {
         categoryNames.set(id, name)
       }
     }
+    allCategoryNames.value = ((categoryRows ?? []) as Row[])
+      .filter(row => (row as { is_active?: boolean }).is_active !== false)
+      .map(row => textValue(row, ['name', 'title', 'label', 'category', 'rubro']))
+      .filter(Boolean)
 
     const categoriesByProfile = new Map<string, string[]>()
 
@@ -521,15 +567,13 @@ onMounted(load)
 
 <template>
   <div class="p-8">
-    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
-      <div>
-        <h1 class="text-2xl font-bold text-dark mb-1">
-          Validación de perfil y certificaciones
-        </h1>
-        <p class="text-sm text-azul-medio">
-          {{ filteredProfessionals.length }} profesionales
-        </p>
-      </div>
+    <h1 class="text-2xl font-bold text-dark mb-1">
+      Validación de perfil y certificaciones
+    </h1>
+    <p class="text-sm text-azul-medio mb-5">
+      {{ filteredProfessionals.length }} {{ filteredProfessionals.length === 1 ? 'profesional' : 'profesionales' }}
+    </p>
+    <div class="mb-6">
       <div class="flex flex-wrap items-end gap-3">
         <label class="flex flex-col gap-1 text-xs font-medium text-azul-medio">
           Buscar profesional
@@ -537,14 +581,14 @@ onMounted(load)
             v-model="search"
             type="search"
             placeholder="Nombre, email o teléfono"
-            class="min-w-60 rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm text-dark focus:outline-none focus:ring-2 focus:ring-azul-acero"
+            class="w-64 rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm text-dark focus:outline-none focus:ring-2 focus:ring-azul-acero"
           />
         </label>
         <label class="flex flex-col gap-1 text-xs font-medium text-azul-medio">
           Filtrar por rubro
           <select
             v-model="categoryFilter"
-            class="min-w-52 rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm text-dark focus:outline-none focus:ring-2 focus:ring-azul-acero"
+            class="w-72 rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm text-dark focus:outline-none focus:ring-2 focus:ring-azul-acero"
           >
             <option value="all">Todos los rubros</option>
             <option
@@ -554,6 +598,34 @@ onMounted(load)
             >
               {{ category }}
             </option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-medium text-azul-medio">
+          Certificaciones
+          <select
+            v-model="certFilter"
+            class="w-72 rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm text-dark focus:outline-none focus:ring-2 focus:ring-azul-acero"
+          >
+            <option value="all">Todas</option>
+            <option value="pending">Con pendientes de revisar ({{ certCounts.pending }})</option>
+            <option value="approved">Con aprobadas ({{ certCounts.approved }})</option>
+            <option value="expired">Con vencidas ({{ certCounts.expired }})</option>
+            <option value="rejected">Con rechazadas ({{ certCounts.rejected }})</option>
+            <option value="any">Con alguna cargada ({{ certCounts.any }})</option>
+            <option value="none">Sin certificaciones ({{ certCounts.none }})</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-medium text-azul-medio">
+          Estado
+          <select
+            v-model="stateFilter"
+            class="w-52 rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm text-dark focus:outline-none focus:ring-2 focus:ring-azul-acero"
+          >
+            <option value="all">Todos</option>
+            <option value="pending">En proceso ({{ stateCounts.pending }})</option>
+            <option value="approved">Verificadas ({{ stateCounts.approved }})</option>
+            <option value="rejected">Rechazadas ({{ stateCounts.rejected }})</option>
+            <option value="expired">Vencidas ({{ stateCounts.expired }})</option>
           </select>
         </label>
       </div>
@@ -576,17 +648,19 @@ onMounted(load)
       v-else
       class="mt-5 overflow-x-auto rounded-xl border border-black/10 bg-white shadow-sm"
     >
-      <table class="w-full min-w-[1050px] text-sm">
+      <!-- Anchos fijos: todas las filas iguales y la tabla entra en pantalla (los textos largos se cortan con "…") -->
+      <table class="w-full min-w-[1116px] table-fixed text-sm">
         <thead class="bg-crema-dark/50 text-left text-xs uppercase text-azul-medio">
           <tr>
-            <th class="px-4 py-3 font-semibold">Nombre</th>
-            <th class="px-4 py-3 font-semibold">Contacto</th>
-            <th class="px-4 py-3 font-semibold">Rubro(s)</th>
-            <th class="px-4 py-3 font-semibold">Premium</th>
-            <th class="px-4 py-3 font-semibold">Ubicación</th>
-            <th class="px-4 py-3 font-semibold">Calificación</th>
-            <th class="px-4 py-3 font-semibold">Certificaciones</th>
-            <th class="px-4 py-3 font-semibold">Validación</th>
+            <th class="w-[155px] px-3 py-3 font-semibold">Nombre</th>
+            <th class="w-[155px] px-3 py-3 font-semibold">Contacto</th>
+            <th class="w-[140px] px-3 py-3 font-semibold">Rubro(s)</th>
+            <th class="w-[90px] px-3 py-3 font-semibold">Premium</th>
+            <th class="w-[110px] px-3 py-3 font-semibold">Ubicación</th>
+            <th class="w-[85px] px-3 py-3 font-semibold">Puntaje</th>
+            <th class="w-[130px] px-3 py-3 font-semibold">Certificaciones</th>
+            <th class="w-[115px] px-3 py-3 font-semibold">Estado</th>
+            <th class="w-[136px] px-3 py-3 font-semibold">Validar</th>
           </tr>
         </thead>
         <tbody>
@@ -595,26 +669,29 @@ onMounted(load)
             :key="item.profile.id"
           >
             <tr
-              class="cursor-pointer border-t align-top transition-colors"
+              class="border-t align-middle whitespace-nowrap transition-colors"
               :class="
                 expandedProfileIds.includes(item.profile.id)
-                  ? 'border-l-4 border-l-azul-acero border-t-azul-medio/10 bg-azul-acero/[0.06] hover:bg-azul-acero/[0.09]'
-                  : 'border-l-4 border-l-transparent border-t-azul-medio/10 hover:bg-crema/40'
+                  ? 'border-t-azul-medio/10 bg-azul-acero/[0.06]'
+                  : 'border-t-azul-medio/10'
               "
-              @click="toggleExpanded(item.profile.id)"
             >
-              <td class="px-4 py-3">
-                <p class="font-medium text-dark">{{ item.profile.full_name }}</p>
-                <p class="mt-1 text-xs text-azul-medio">{{ item.profile.professional_title || 'Profesional' }}</p>
+              <td
+                class="px-3 py-3"
+                :class="{ 'shadow-[inset_4px_0_0_var(--color-azul-acero)]': expandedProfileIds.includes(item.profile.id) }"
+              >
+                <p class="truncate font-medium text-dark" :title="item.profile.full_name">{{ item.profile.full_name }}</p>
+                <p class="mt-1 truncate text-xs text-azul-medio" :title="item.profile.professional_title || ''">{{ item.profile.professional_title || 'Profesional' }}</p>
               </td>
-              <td class="px-4 py-3 text-azul-medio">
-                <p>{{ item.profile.email || '—' }}</p>
+              <td class="px-3 py-3 text-azul-medio">
+                <p class="truncate" :title="item.profile.email || ''">{{ item.profile.email || '—' }}</p>
                 <p class="mt-1">{{ item.profile.phone || '—' }}</p>
               </td>
-              <td class="max-w-64 px-4 py-3 text-dark">
-                {{ item.categories.join(', ') || '—' }}
+              <!-- El primero y, si tiene más, "+N" despliega la lista completa -->
+              <td class="px-3 py-3 text-dark">
+                <CategoriesCell :categories="orderedCategories(item.categories)" />
               </td>
-              <td class="px-4 py-3">
+              <td class="px-3 py-3">
                 <AppBadge
                   :color="
                     premiumLabel(item.profile) !== 'No' &&
@@ -626,18 +703,16 @@ onMounted(load)
                   {{ premiumLabel(item.profile) }}
                 </AppBadge>
               </td>
-              <td class="px-4 py-3 text-azul-medio">
-                {{
-                  [item.profile.city, item.profile.province]
-                    .filter(Boolean)
-                    .join(', ') || '—'
-                }}
+              <td class="px-3 py-3 text-azul-medio">
+                <p class="truncate" :title="[item.profile.city, item.profile.province].filter(Boolean).join(', ')">
+                  {{ [item.profile.city, item.profile.province].filter(Boolean).join(', ') || '—' }}
+                </p>
               </td>
-              <td class="px-4 py-3 text-dark">
+              <td class="px-3 py-3 text-dark">
                 {{ Number(item.profile.rating_avg ?? 0).toFixed(1) }}
                 ({{ item.profile.rating_count ?? 0 }})
               </td>
-              <td class="px-4 py-3">
+              <td class="px-3 py-3">
                 <button
                   v-if="item.certifications.length"
                   type="button"
@@ -649,20 +724,26 @@ onMounted(load)
                   "
                   @click.stop="toggleExpanded(item.profile.id)"
                 >
-                  {{ item.certifications.length }} {{ item.certifications.length === 1 ? 'certificación' : 'certificaciones' }}
-                  <span class="text-[10px]">
-                    {{ expandedProfileIds.includes(item.profile.id) ? '▲' : '▼' }}
-                  </span>
+                  {{ item.certifications.length }} {{ item.certifications.length === 1 ? 'cargada' : 'cargadas' }}
+                  <AppIcon
+                    name="chevron-right"
+                    :size="12"
+                    class="transition-transform"
+                    :class="expandedProfileIds.includes(item.profile.id) ? '-rotate-90' : 'rotate-90'"
+                  />
                 </button>
                 <span v-else class="text-azul-medio">
                   Ninguna cargada
                 </span>
               </td>
-              <td class="px-4 py-3" @click.stop>
+              <td class="whitespace-normal px-3 py-3">
+                <AppBadge :color="profileBadge(item).color" class="leading-tight">
+                  {{ profileBadge(item).label }}
+                </AppBadge>
+              </td>
+              <!-- Botones para cambiar el estado, en el mismo lugar en todas las filas -->
+              <td class="px-3 py-3">
                 <div class="flex items-center gap-2">
-                  <AppBadge :color="profileBadge(item).color">
-                    {{ profileBadge(item).label }}
-                  </AppBadge>
 
                   <!-- Aprobar perfil -->
                   <button
@@ -722,9 +803,9 @@ onMounted(load)
             </tr>
             <tr
               v-if="expandedProfileIds.includes(item.profile.id)"
-              class="border-l-4 border-l-azul-acero bg-azul-acero/[0.04]"
+              class="bg-azul-acero/[0.04]"
             >
-              <td colspan="8" class="px-5 py-5" @click.stop>
+              <td colspan="9" class="px-5 py-5 shadow-[inset_4px_0_0_var(--color-azul-acero)]" @click.stop>
                 <div class="mb-4 flex items-center gap-2">
                   <span class="h-2 w-2 rounded-full bg-azul-acero"></span>
                   <h3 class="text-xs font-bold uppercase tracking-wide text-azul-acero">

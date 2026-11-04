@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useToast } from '@/composables/useToast'
 import { useAudit } from '@/composables/useAudit'
@@ -19,7 +19,8 @@ const { log } = useAudit()
 
 const withdrawals = ref<WithdrawalRequest[]>([])
 const loading = ref(true)
-const statusFilter = ref<'all' | WithdrawalStatus>('requested')
+// Todos por defecto; la tarjeta del Resumen abre con ?filtro=por-transferir
+const statusFilter = ref<'all' | WithdrawalStatus>(useRoute().query.filtro === 'por-transferir' ? 'requested' : 'all')
 const processing = ref(false)
 // Pedido y decisión que se están confirmando
 const current = ref<WithdrawalRequest | null>(null)
@@ -104,10 +105,10 @@ async function confirm() {
 
     <div class="flex gap-3 mb-5">
       <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+        <option value="all">Todos</option>
         <option value="requested">Por transferir</option>
         <option value="paid">Transferidos</option>
         <option value="rejected">Rechazados</option>
-        <option value="all">Todos</option>
       </select>
     </div>
 

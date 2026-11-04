@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useToast } from '@/composables/useToast'
 import { useAudit } from '@/composables/useAudit'
@@ -15,6 +15,7 @@ import AppEmptyState from '@/components/AppEmptyState.vue'
 // Pagos de trabajos (job_payments) y comisión de la plataforma (platform_settings).
 // Lo que le queda a Zapp de cada pago es lo que pagó el cliente menos lo que le toca al
 // profesional: ya descuenta los beneficios por referidos (supabase/sql/01, 04 y 18 de la app).
+const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { log } = useAudit()
@@ -24,10 +25,14 @@ type PaidStatus = Exclude<JobPaymentStatus, 'pending' | 'rejected'>
 
 const payments = ref<JobPaymentDetail[]>([])
 const settings = ref<PlatformSettings | null>(null)
-const updatedByName = ref<string | null>(null)
 const loading = ref(true)
-const period = ref<Period>('month')
-const statusFilter = ref<'all' | PaidStatus>('all')
+// ?filtro=reembolsos (la tarjeta del Resumen): abre con el filtro de reembolsos pendientes
+const desdeReembolsos = route.query.filtro === 'reembolsos'
+const period = ref<Period>('all')
+// refund_pending: trabajo cancelado con la plata todavía retenida (el reembolso falló)
+const statusFilter = ref<'all' | PaidStatus | 'refund_pending'>(desdeReembolsos ? 'refund_pending' : 'all')
+// Un reembolso pendiente se resuelve sin importar cuándo se pagó: se ven todos
+watch(statusFilter, f => { if (f === 'refund_pending') period.value = 'all' })
 
 // Edición de la comisión
 const editing = ref(false)
@@ -41,6 +46,9 @@ const statusBadge: Record<PaidStatus, { color: any; label: string }> = {
   refunded: { color: 'gray',   label: 'Devuelto' }
 }
 
+// Reembolso pendiente: el trabajo se canceló pero MercadoPago no devolvió el pago (el reembolso
+// falló al cancelar desde la app o al resolver una denuncia). La plata es del cliente.
+const isPendingRefund = (p: JobPaymentDetail) => p.status === 'approved' && p.job?.status === 'cancelled'
 // Fecha del pago: cuando MercadoPago lo aprobó
 const paidAt = (p: JobPaymentDetail) => p.approved_at ?? p.created_at
 const zappKeeps = (p: JobPaymentDetail) => Number(p.amount_paid) - Number(p.professional_net)
@@ -58,15 +66,20 @@ const inPeriod = computed(() => {
   })
 })
 
-const filtered = computed(() =>
-  statusFilter.value === 'all' ? inPeriod.value : inPeriod.value.filter(p => p.status === statusFilter.value)
-)
+const filtered = computed(() => {
+  const f = statusFilter.value
+  if (f === 'all') return inPeriod.value
+  if (f === 'refund_pending') return inPeriod.value.filter(isPendingRefund)
+  if (f === 'approved') return inPeriod.value.filter(p => p.status === 'approved' && !isPendingRefund(p))
+  return inPeriod.value.filter(p => p.status === f)
+})
 
 const sum = (list: JobPaymentDetail[], fn: (p: JobPaymentDetail) => number) => list.reduce((acc, p) => acc + fn(p), 0)
 const totals = computed(() => {
   const list = inPeriod.value
   const released = list.filter(p => p.status === 'released')
-  const held = list.filter(p => p.status === 'approved')
+  // En garantía de verdad: los reembolsos pendientes van aparte
+  const held = list.filter(p => p.status === 'approved' && !isPendingRefund(p))
   const refunded = list.filter(p => p.status === 'refunded')
   return {
     earned: sum(released, zappKeeps),
@@ -103,15 +116,7 @@ async function load() {
   if (error) toast.error(`No se pudieron cargar los pagos: ${error.message}`)
   payments.value = (paymentRows as unknown as JobPaymentDetail[]) ?? []
   settings.value = (settingsRow as PlatformSettings) ?? null
-  await loadUpdatedBy()
   loading.value = false
-}
-
-async function loadUpdatedBy() {
-  updatedByName.value = null
-  if (!settings.value?.updated_by) return
-  const { data } = await supabase.from('profiles').select('full_name').eq('id', settings.value.updated_by).maybeSingle()
-  updatedByName.value = data?.full_name ?? null
 }
 
 onMounted(load)
@@ -149,7 +154,6 @@ async function saveFees() {
     })
     if (error) throw new Error(error.message)
     settings.value = data as PlatformSettings
-    await loadUpdatedBy()
     await log('update_platform_fees', null, {
       before,
       after: { platform_fee_percent: Number(settings.value.platform_fee_percent), premium_fee_percent: Number(settings.value.premium_fee_percent) }
@@ -221,9 +225,6 @@ async function saveFees() {
           </div>
         </form>
 
-        <p v-if="settings?.updated_at && !editing" class="text-xs text-azul-medio mt-4">
-          Último cambio: {{ formatDate(settings.updated_at) }}<template v-if="updatedByName"> · {{ updatedByName }}</template>
-        </p>
       </AppCard>
 
       <!-- Período -->
@@ -236,6 +237,7 @@ async function saveFees() {
         <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
           <option value="all">Todos los estados</option>
           <option value="approved">En garantía</option>
+          <option value="refund_pending">Reembolso pendiente</option>
           <option value="released">Liberados</option>
           <option value="refunded">Devueltos</option>
         </select>
@@ -284,16 +286,21 @@ async function saveFees() {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in filtered" :key="p.id" class="border-t border-azul-medio/10 align-top">
+            <tr
+              v-for="p in filtered"
+              :key="p.id"
+              class="border-t border-azul-medio/10 align-top hover:bg-crema/40 cursor-pointer transition-colors"
+              @click="router.push(`/payments/${p.id}`)"
+            >
               <td class="px-4 py-3">
                 <p class="font-medium text-dark">{{ p.job?.title ?? 'Trabajo sin datos' }}</p>
                 <p class="text-xs text-azul-medio">{{ formatDate(paidAt(p)) }}</p>
               </td>
               <td class="px-4 py-3">
-                <button class="block text-left text-dark hover:text-azul-acero" @click="router.push(`/users/${p.client_id}`)">
+                <button class="block text-left text-dark hover:text-azul-acero" @click.stop="router.push(`/users/${p.client_id}`)">
                   {{ p.client?.full_name ?? '—' }}
                 </button>
-                <button class="block text-left text-xs text-azul-medio hover:text-azul-acero" @click="router.push(`/users/${p.professional_id}`)">
+                <button class="block text-left text-xs text-azul-medio hover:text-azul-acero" @click.stop="router.push(`/users/${p.professional_id}`)">
                   → {{ p.professional?.full_name ?? '—' }}
                 </button>
               </td>
@@ -308,7 +315,8 @@ async function saveFees() {
                 {{ formatCurrency(Number(p.professional_net)) }}
               </td>
               <td class="px-4 py-3">
-                <AppBadge :color="statusBadge[p.status as PaidStatus]?.color ?? 'gray'">
+                <AppBadge v-if="isPendingRefund(p)" color="red">Reembolso pendiente</AppBadge>
+                <AppBadge v-else :color="statusBadge[p.status as PaidStatus]?.color ?? 'gray'">
                   {{ statusBadge[p.status as PaidStatus]?.label ?? p.status }}
                 </AppBadge>
                 <p v-if="p.released_at && p.status === 'released'" class="text-xs text-azul-medio mt-1">{{ formatDate(p.released_at) }}</p>

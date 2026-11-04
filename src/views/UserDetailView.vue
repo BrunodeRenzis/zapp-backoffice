@@ -46,13 +46,14 @@ async function blockUser() {
   if (!user.value || !blockReason.value.trim()) return
   processing.value = true
   try {
-    const { error } = await supabase.from('profiles').update({
+    const { data, error } = await supabase.from('profiles').update({
       is_blocked: true,
       block_reason: blockReason.value.trim(),
       blocked_at: new Date().toISOString(),
       blocked_by: auth.user!.id
-    }).eq('id', user.value.id)
+    }).eq('id', user.value.id).select('id')
     if (error) throw new Error(error.message)
+    if (!data?.length) throw new Error('La base no dejó bloquear a este usuario')
     await log('block_user', user.value.id, { reason: blockReason.value.trim() })
     toast.success('Usuario bloqueado correctamente')
     showBlockModal.value = false
@@ -69,13 +70,14 @@ async function unblockUser() {
   if (!user.value) return
   processing.value = true
   try {
-    const { error } = await supabase.from('profiles').update({
+    const { data, error } = await supabase.from('profiles').update({
       is_blocked: false,
       block_reason: null,
       blocked_at: null,
       blocked_by: null
-    }).eq('id', user.value.id)
+    }).eq('id', user.value.id).select('id')
     if (error) throw new Error(error.message)
+    if (!data?.length) throw new Error('La base no dejó desbloquear a este usuario')
     await log('unblock_user', user.value.id, {})
     toast.success('Usuario desbloqueado')
     await load()
@@ -90,7 +92,8 @@ async function unblockUser() {
 <template>
   <div class="p-8 max-w-4xl">
     <button class="flex items-center gap-1 text-azul-medio text-sm mb-5" @click="router.back()">
-      ← Volver
+      <AppIcon name="arrow-left" :size="16" />
+      Volver
     </button>
 
     <AppSpinner v-if="loading" class="py-16" />

@@ -18,7 +18,6 @@ const navItems = computed((): { name: string; to: string; icon: IconName; label:
   { name: 'withdrawals', to: '/withdrawals', icon: 'wallet', label: 'Retiros' },
   { name: 'payments', to: '/payments', icon: 'credit-card', label: 'Pagos y comisiones' },
   { name: 'subscriptions', to: '/subscriptions', icon: 'bolt', label: 'Premium' },
-  { name: 'inactive', to: '/inactive', icon: 'moon', label: 'Inactivos' },
   ...(auth.isSuperAdmin ? [{ name: 'admins', to: '/admins', icon: 'shield' as IconName, label: 'Administradores' }] : [])
 ])
 

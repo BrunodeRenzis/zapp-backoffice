@@ -11,16 +11,18 @@ const styles: Record<string, string> = {
 </script>
 
 <template>
-  <div class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm">
+  <div class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm" role="status" aria-live="polite">
     <TransitionGroup name="toast">
-      <div
+      <button
         v-for="t in toasts"
         :key="t.id"
-        :class="['text-white px-4 py-3 rounded-lg shadow-lg text-sm flex items-center gap-2 cursor-pointer', styles[t.type]]"
+        type="button"
+        :class="['w-full text-left text-white px-4 py-3 rounded-lg shadow-lg text-sm flex items-center gap-2 cursor-pointer', styles[t.type]]"
         @click="dismiss(t.id)"
       >
         <span>{{ t.message }}</span>
-      </div>
+        <span class="sr-only">(tocá para cerrar)</span>
+      </button>
     </TransitionGroup>
   </div>
 </template>

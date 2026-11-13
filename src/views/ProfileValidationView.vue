@@ -263,7 +263,7 @@ async function reviewProfile(profile: ProfessionalProfile, decision: ProfileStat
       .select()
 
     if (error) {
-      console.error('Error de Supabase al actualizar perfil:', error)
+      console.error('No se pudo actualizar la verificación del perfil:', error)
       throw new Error(`${error.message}${error.hint ? ` — ${error.hint}` : ''}`)
     }
 
@@ -283,7 +283,7 @@ async function reviewProfile(profile: ProfessionalProfile, decision: ProfileStat
           : 'Perfil marcado como en proceso'
     )
   } catch (error: unknown) {
-    console.error('Error al revisar perfil:', error)
+    console.error('No se pudo revisar el perfil:', error)
 
     toast.error(
       error instanceof Error
@@ -323,7 +323,7 @@ async function reviewCertification(
       .select()
 
     if (error) {
-      console.error('Error de Supabase al actualizar certificación:', error)
+      console.error('No se pudo actualizar la acreditación:', error)
 
       throw new Error(
         `${error.message}${error.hint ? ` — ${error.hint}` : ''}${error.code ? ` (código: ${error.code})` : ''}`
@@ -366,7 +366,7 @@ async function reviewCertification(
           : 'Certificación rechazada'
     )
   } catch (error: unknown) {
-    console.error('Error al revisar certificación:', error)
+    console.error('No se pudo revisar la acreditación:', error)
 
     toast.error(
       error instanceof Error
@@ -416,7 +416,7 @@ async function load() {
     ])
 
     if (categoryError) {
-      console.error('Error al cargar categorías:', categoryError)
+      console.error('No se pudieron cargar los rubros:', categoryError)
     }
 
     const categoryNames = new Map<string, string>()
@@ -437,7 +437,7 @@ async function load() {
     const categoriesByProfile = new Map<string, string[]>()
 
     if (servicesError) {
-      console.error('Error al cargar rubros de profesionales:', servicesError)
+      console.error('No se pudieron cargar los rubros de los profesionales:', servicesError)
     } else {
       for (const row of (serviceRows ?? []) as any[]) {
         const professionalId = row.professional_id as string
@@ -474,27 +474,16 @@ async function load() {
       certificationNotice.value =
         `No se pudieron cargar las certificaciones: ${certificationsError.message}`
 
-      console.error(
-        'Error al cargar certificaciones:',
-        certificationsError
-      )
+      console.error('No se pudieron cargar las acreditaciones:', certificationsError)
     } else {
-      console.log('Certificaciones recibidas por Supabase:', certificationRows)
-      console.log('Cantidad de certificaciones:', certificationRows?.length ?? 0)
-
       for (const row of (certificationRows ?? []) as Row[]) {
         const profileId = textValue(row, ['professional_id'])
         const realId = row.id != null ? String(row.id) : ''
 
-        if (!profileId || !profileIds.includes(profileId)) {
-          console.warn('Certificación sin profesional válido:', row)
-          continue
-        }
+        // Acreditaciones de alguien que no está en la lista (no es profesional o ya no existe): no se muestran
+        if (!profileId || !profileIds.includes(profileId)) continue
 
-        if (!realId) {
-          console.warn('Certificación sin id:', row)
-          continue
-        }
+        if (!realId) continue
 
         const categoryId = textValue(row, ['category_id'])
         const accreditationType = textValue(row, ['accreditation_type'])
@@ -549,9 +538,8 @@ async function load() {
       certifications: certificationsByProfile.get(profile.id) ?? []
     }))
 
-    console.log('Profesionales cargados:', professionals.value)
   } catch (error: unknown) {
-    console.error('Error al cargar backoffice:', error)
+    console.error('No se pudo cargar la validación de perfiles:', error)
 
     errorMessage.value =
       error instanceof Error
@@ -722,6 +710,7 @@ onMounted(load)
                       ? 'border-azul-acero bg-azul-acero text-white'
                       : 'border-azul-acero/30 bg-azul-acero/5 text-azul-acero hover:bg-azul-acero/10'
                   "
+                  :aria-expanded="expandedProfileIds.includes(item.profile.id)"
                   @click.stop="toggleExpanded(item.profile.id)"
                 >
                   {{ item.certifications.length }} {{ item.certifications.length === 1 ? 'cargada' : 'cargadas' }}
@@ -808,9 +797,9 @@ onMounted(load)
               <td colspan="9" class="px-5 py-5 shadow-[inset_4px_0_0_var(--color-azul-acero)]" @click.stop>
                 <div class="mb-4 flex items-center gap-2">
                   <span class="h-2 w-2 rounded-full bg-azul-acero"></span>
-                  <h3 class="text-xs font-bold uppercase tracking-wide text-azul-acero">
+                  <h2 class="text-xs font-bold uppercase tracking-wide text-azul-acero">
                     Certificaciones por rubro
-                  </h3>
+                  </h2>
                 </div>
                 <p
                   v-if="!item.certifications.length"
@@ -828,7 +817,7 @@ onMounted(load)
                     class="rounded-xl border border-black/10 bg-white shadow-sm"
                   >
                     <div class="flex items-center justify-between border-b border-azul-medio/10 bg-azul-medio/5 px-4 py-2.5">
-                      <h4 class="text-sm font-semibold text-dark">{{ category }}</h4>
+                      <h3 class="text-sm font-semibold text-dark" style="font-family: var(--font-sans)">{{ category }}</h3>
                       <span class="text-[11px] font-medium text-azul-medio">
                         {{ certifications.length }}
                       </span>

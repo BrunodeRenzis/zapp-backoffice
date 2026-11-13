@@ -149,7 +149,7 @@ function endsLabel(row: Row): string {
       </div>
 
       <div class="flex gap-3 mb-5">
-        <select v-model="filter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+        <select v-model="filter" aria-label="Suscripciones a mostrar" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
           <option value="current">Vigentes (activas y canceladas)</option>
           <option value="active">Activas</option>
           <option value="cancelled">Canceladas (siguen hasta vencer)</option>
@@ -176,10 +176,10 @@ function endsLabel(row: Row): string {
             <tr v-for="r in filtered" :key="r.sub.id" class="border-t border-azul-medio/10 align-top">
               <td class="px-4 py-3">
                 <button class="text-left" @click="router.push(`/users/${r.sub.user_id}`)">
-                  <p class="font-medium text-dark hover:text-azul-acero">{{ r.user?.full_name ?? 'Usuario sin perfil' }}</p>
-                  <p class="text-xs text-azul-medio">
+                  <span class="block font-medium text-dark hover:text-azul-acero">{{ r.user?.full_name ?? 'Usuario sin perfil' }}</span>
+                  <span class="block text-xs text-azul-medio">
                     {{ r.user?.email }}<template v-if="r.user?.role"> · {{ r.user.role === 'professional' ? 'Profesional' : 'Cliente' }}</template>
-                  </p>
+                  </span>
                 </button>
               </td>
               <td class="px-4 py-3">

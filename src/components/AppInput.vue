@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, useId } from 'vue'
 
 const props = defineProps<{
   modelValue?: string | number
@@ -13,6 +13,7 @@ const props = defineProps<{
 
 defineEmits<{ 'update:modelValue': [value: string] }>()
 
+const inputId = useId()
 const showPassword = ref(false)
 const isPassword = computed(() => props.type === 'password')
 const resolvedType = computed(() =>
@@ -22,12 +23,13 @@ const resolvedType = computed(() =>
 
 <template>
   <div class="flex flex-col gap-1">
-    <label v-if="label" class="text-sm font-medium text-azul-medio">
+    <label v-if="label" :for="inputId" class="text-sm font-medium text-azul-medio">
       {{ label }}
       <span v-if="required" class="text-terracota ml-0.5">*</span>
     </label>
     <div class="relative">
       <input
+        :id="inputId"
         :type="resolvedType"
         :value="modelValue"
         :placeholder="placeholder"
@@ -44,6 +46,8 @@ const resolvedType = computed(() =>
         v-if="isPassword"
         type="button"
         tabindex="-1"
+        :aria-label="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+        :aria-pressed="showPassword"
         class="absolute right-3 top-1/2 -translate-y-1/2 text-azul-medio/50 hover:text-azul-medio"
         @click="showPassword = !showPassword"
       >

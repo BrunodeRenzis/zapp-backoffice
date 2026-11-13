@@ -223,15 +223,15 @@ async function retryRefund() {
         <AppCard>
           <p class="text-xs text-azul-medio uppercase font-semibold mb-2">Cliente</p>
           <button class="text-left" @click="router.push(`/users/${payment.client_id}`)">
-            <p class="font-semibold text-dark hover:text-azul-acero">{{ payment.client?.full_name ?? '—' }}</p>
-            <p class="text-sm text-azul-medio">{{ payment.client?.email }}</p>
+            <span class="block font-semibold text-dark hover:text-azul-acero">{{ payment.client?.full_name ?? '—' }}</span>
+            <span class="block text-sm text-azul-medio">{{ payment.client?.email }}</span>
           </button>
         </AppCard>
         <AppCard>
           <p class="text-xs text-azul-medio uppercase font-semibold mb-2">Profesional</p>
           <button class="text-left" @click="router.push(`/users/${payment.professional_id}`)">
-            <p class="font-semibold text-dark hover:text-azul-acero">{{ payment.professional?.full_name ?? '—' }}</p>
-            <p class="text-sm text-azul-medio">{{ payment.professional?.email }}</p>
+            <span class="block font-semibold text-dark hover:text-azul-acero">{{ payment.professional?.full_name ?? '—' }}</span>
+            <span class="block text-sm text-azul-medio">{{ payment.professional?.email }}</span>
           </button>
         </AppCard>
       </div>

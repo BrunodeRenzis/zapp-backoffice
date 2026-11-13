@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted , useId } from 'vue'
 import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/stores/auth.store'
@@ -32,6 +32,8 @@ const processing = ref(false)
 const adminNotes = ref('')
 // Decisión sobre el pago que se está confirmando
 const decision = ref<'release' | 'refund' | null>(null)
+// Título de la ventana de confirmación, para que se anuncie como diálogo
+const dialogTitleId = useId()
 const alsoBlock = ref(false)
 
 const typeLabel: Record<string, string> = {
@@ -241,7 +243,7 @@ async function retryRefund() {
         <AppCard v-if="reporter">
           <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Denunciante</p>
           <button class="text-left w-full" @click="router.push(`/users/${reporter.id}`)">
-            <p class="font-semibold text-dark hover:text-azul-acero">{{ reporter.full_name }}</p>
+            <span class="block font-semibold text-dark hover:text-azul-acero">{{ reporter.full_name }}</span>
           </button>
           <p class="text-sm text-azul-medio">{{ reporter.email }}</p>
           <p class="text-xs text-azul-medio/60 mt-1">{{ reporter.role }} · DNI {{ reporter.dni ?? '—' }}</p>
@@ -250,10 +252,10 @@ async function retryRefund() {
         <AppCard v-if="reported">
           <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Denunciado</p>
           <button class="text-left w-full" @click="router.push(`/users/${reported.id}`)">
-            <p class="font-semibold text-dark hover:text-azul-acero">
+            <span class="block font-semibold text-dark hover:text-azul-acero">
               {{ reported.full_name }}
               <AppBadge v-if="reported.is_blocked" color="red" class="ml-1">Bloqueado</AppBadge>
-            </p>
+            </span>
           </button>
           <p class="text-sm text-azul-medio">{{ reported.email }}</p>
           <p class="text-xs text-azul-medio/60 mt-1">
@@ -377,6 +379,7 @@ async function retryRefund() {
           v-model="adminNotes"
           rows="2"
           placeholder="Notas internas (opcional)..."
+          aria-label="Notas internas (opcional)"
           class="w-full rounded-md border border-azul-medio/25 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero resize-none mb-3"
         />
         <label v-if="reported" class="flex items-center gap-2 text-sm text-dark mb-4 cursor-pointer">
@@ -400,6 +403,7 @@ async function retryRefund() {
           v-model="adminNotes"
           rows="2"
           placeholder="Notas internas (opcional)..."
+          aria-label="Notas internas (opcional)"
           class="w-full rounded-md border border-azul-medio/25 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero resize-none mb-3"
         />
         <div class="flex gap-3">
@@ -424,10 +428,10 @@ async function retryRefund() {
 
     <!-- Confirmación de la decisión sobre el pago -->
     <div v-if="decision" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="decision = null">
-      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
-        <h3 class="text-lg font-bold text-dark mb-1">
+      <div role="dialog" aria-modal="true" :aria-labelledby="dialogTitleId" class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
+        <h2 :id="dialogTitleId" class="text-lg font-bold text-dark mb-1">
           {{ decision === 'release' ? 'Liberar el pago al profesional' : 'Devolver el pago al cliente' }}
-        </h3>
+        </h2>
         <p class="text-sm text-azul-medio mb-4">
           <template v-if="decision === 'release'">
             El trabajo pasa a completado y {{ proName }} recibe {{ formatCurrency(payment?.professional_net ?? null) }} en sus ganancias.

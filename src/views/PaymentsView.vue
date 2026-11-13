@@ -229,12 +229,12 @@ async function saveFees() {
 
       <!-- Período -->
       <div class="flex flex-wrap gap-3 mb-4">
-        <select v-model="period" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+        <select v-model="period" aria-label="Período" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
           <option value="month">Este mes</option>
           <option value="prev">Mes pasado</option>
           <option value="all">Todo</option>
         </select>
-        <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+        <select v-model="statusFilter" aria-label="Estado del pago" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
           <option value="all">Todos los estados</option>
           <option value="approved">En garantía</option>
           <option value="refund_pending">Reembolso pendiente</option>
@@ -293,7 +293,9 @@ async function saveFees() {
               @click="router.push(`/payments/${p.id}`)"
             >
               <td class="px-4 py-3">
-                <p class="font-medium text-dark">{{ p.job?.title ?? 'Trabajo sin datos' }}</p>
+                <RouterLink :to="`/payments/${p.id}`" class="block font-medium text-dark hover:underline focus-visible:underline" @click.stop>
+                  {{ p.job?.title ?? 'Trabajo sin datos' }}
+                </RouterLink>
                 <p class="text-xs text-azul-medio">{{ formatDate(paidAt(p)) }}</p>
               </td>
               <td class="px-4 py-3">

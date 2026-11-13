@@ -71,14 +71,15 @@ const filtered = computed(() => {
         v-model="search"
         type="text"
         placeholder="Buscar por nombre, email o DNI..."
+        aria-label="Buscar usuarios por nombre, email o DNI"
         class="flex-1 min-w-60 rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero"
       />
-      <select v-model="roleFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+      <select v-model="roleFilter" aria-label="Rol" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
         <option value="all">Todos los roles</option>
         <option value="client">Clientes</option>
         <option value="professional">Profesionales</option>
       </select>
-      <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+      <select v-model="statusFilter" aria-label="Estado de la cuenta" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
         <option value="all">Todos los estados</option>
         <option value="active">Activos</option>
         <option value="blocked">Bloqueados</option>
@@ -116,7 +117,9 @@ const filtered = computed(() => {
             class="border-t border-azul-medio/10 hover:bg-crema/40 cursor-pointer transition-colors"
             @click="router.push(`/users/${u.id}`)"
           >
-            <td class="px-4 py-3 font-medium text-dark">{{ u.full_name }}</td>
+            <td class="px-4 py-3 font-medium text-dark">
+              <RouterLink :to="`/users/${u.id}`" class="hover:underline focus-visible:underline" @click.stop>{{ u.full_name }}</RouterLink>
+            </td>
             <td class="px-4 py-3 text-azul-medio">{{ u.email }}</td>
             <td class="px-4 py-3 text-azul-medio whitespace-nowrap">{{ u.dni || '—' }}</td>
             <td class="px-4 py-3">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted , useId } from 'vue'
 import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/stores/auth.store'
@@ -26,6 +26,8 @@ const reportsAgainst = ref<Report[]>([])
 const loading = ref(true)
 const processing = ref(false)
 const showBlockModal = ref(false)
+// Título de la ventana de confirmación, para que se anuncie como diálogo
+const dialogTitleId = useId()
 const blockReason = ref('')
 
 async function load() {
@@ -174,12 +176,12 @@ async function unblockUser() {
             class="flex items-center justify-between gap-3 p-3 rounded-lg border border-azul-medio/15 hover:bg-crema/40 text-left transition-colors"
             @click="router.push(`/reports/${r.id}`)"
           >
-            <div>
-              <p class="text-sm font-medium text-dark">{{ r.reason }}</p>
-              <p class="text-xs text-azul-medio">
+            <span class="block">
+              <span class="block text-sm font-medium text-dark">{{ r.reason }}</span>
+              <span class="block text-xs text-azul-medio">
                 Por {{ (r as any).reporter?.full_name ?? 'usuario' }} · {{ timeAgo(r.created_at) }}
-              </p>
-            </div>
+              </span>
+            </span>
             <AppBadge :color="r.status === 'pending' ? 'yellow' : r.status === 'resolved_blocked' ? 'red' : 'gray'">
               {{ r.status }}
             </AppBadge>
@@ -190,8 +192,8 @@ async function unblockUser() {
 
     <!-- Modal bloqueo -->
     <div v-if="showBlockModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="showBlockModal = false">
-      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
-        <h3 class="text-lg font-bold text-dark mb-1">Bloquear usuario</h3>
+      <div role="dialog" aria-modal="true" :aria-labelledby="dialogTitleId" class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
+        <h2 :id="dialogTitleId" class="text-lg font-bold text-dark mb-1">Bloquear usuario</h2>
         <p class="text-sm text-azul-medio mb-4">
           El usuario verá este mensaje al intentar ingresar. Escribí el motivo del bloqueo:
         </p>
@@ -199,6 +201,7 @@ async function unblockUser() {
           v-model="blockReason"
           rows="3"
           placeholder="Ej: Tu cuenta fue suspendida por incumplir las normas de la comunidad..."
+          aria-label="Motivo del bloqueo"
           class="w-full rounded-md border border-azul-medio/25 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero resize-none mb-4"
         />
         <div class="flex gap-3">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted , useId } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useToast } from '@/composables/useToast'
@@ -24,6 +24,8 @@ const statusFilter = ref<'all' | WithdrawalStatus>(useRoute().query.filtro === '
 const processing = ref(false)
 // Pedido y decisión que se están confirmando
 const current = ref<WithdrawalRequest | null>(null)
+// Título de la ventana de confirmación, para que se anuncie como diálogo
+const dialogTitleId = useId()
 const decision = ref<'paid' | 'rejected'>('paid')
 const note = ref('')
 
@@ -104,7 +106,7 @@ async function confirm() {
     </p>
 
     <div class="flex gap-3 mb-5">
-      <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+      <select v-model="statusFilter" aria-label="Estado del retiro" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
         <option value="all">Todos</option>
         <option value="requested">Por transferir</option>
         <option value="paid">Transferidos</option>
@@ -132,8 +134,8 @@ async function confirm() {
           <tr v-for="w in filtered" :key="w.id" class="border-t border-azul-medio/10 align-top">
             <td class="px-4 py-3">
               <button class="text-left" @click="router.push(`/users/${w.professional_id}`)">
-                <p class="font-medium text-dark hover:text-azul-acero">{{ w.professional?.full_name ?? '—' }}</p>
-                <p class="text-xs text-azul-medio">{{ w.professional?.email }}</p>
+                <span class="block font-medium text-dark hover:text-azul-acero">{{ w.professional?.full_name ?? '—' }}</span>
+                <span class="block text-xs text-azul-medio">{{ w.professional?.email }}</span>
               </button>
             </td>
             <td class="px-4 py-3 font-semibold text-dark">{{ formatCurrency(Number(w.amount)) }}</td>
@@ -160,10 +162,10 @@ async function confirm() {
 
     <!-- Confirmación -->
     <div v-if="current" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="current = null">
-      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
-        <h3 class="text-lg font-bold text-dark mb-1">
+      <div role="dialog" aria-modal="true" :aria-labelledby="dialogTitleId" class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
+        <h2 :id="dialogTitleId" class="text-lg font-bold text-dark mb-1">
           {{ decision === 'paid' ? 'Marcar como transferido' : 'Rechazar el retiro' }}
-        </h3>
+        </h2>
         <p class="text-sm text-azul-medio mb-4">
           <template v-if="decision === 'paid'">
             Confirmá que ya transferiste {{ formatCurrency(Number(current.amount)) }} a <span class="font-mono">{{ current.destination }}</span>
@@ -178,6 +180,7 @@ async function confirm() {
           v-model="note"
           rows="2"
           :placeholder="decision === 'paid' ? 'N.º de operación de MercadoPago (opcional)' : 'Motivo del rechazo (se lo avisamos al profesional)'"
+          :aria-label="decision === 'paid' ? 'N.º de operación de MercadoPago (opcional)' : 'Motivo del rechazo'"
           class="w-full rounded-md border border-azul-medio/25 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero resize-none mb-4"
         />
         <div class="flex gap-3">

@@ -52,7 +52,7 @@ onMounted(load)
     <p class="text-sm text-azul-medio mb-6">{{ filteredRows.length }} {{ filteredRows.length === 1 ? 'denuncia' : 'denuncias' }}</p>
 
     <div class="flex gap-3 mb-5">
-      <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+      <select v-model="statusFilter" aria-label="Estado de la denuncia" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
         <option value="all">Todas</option>
         <option value="pending">Pendientes</option>
         <option value="under_review">En revisión</option>
@@ -85,7 +85,11 @@ onMounted(load)
             @click="router.push(`/reports/${row.main.id}`)"
           >
             <td class="px-4 py-3 text-dark">{{ (row.main as any).reporter?.full_name ?? '—' }}</td>
-            <td class="px-4 py-3 text-dark font-medium">{{ (row.main as any).reported?.full_name ?? '—' }}</td>
+            <td class="px-4 py-3 text-dark font-medium">
+              <RouterLink :to="`/reports/${row.main.id}`" :aria-label="`Ver la denuncia a ${(row.main as any).reported?.full_name ?? 'sin nombre'}`" class="hover:underline focus-visible:underline" @click.stop>
+                {{ (row.main as any).reported?.full_name ?? '—' }}
+              </RouterLink>
+            </td>
             <td class="px-4 py-3 text-azul-medio">
               {{ row.main.reason === RESPUESTA_PROFESIONAL ? 'Versión del profesional' : row.main.reason }}
               <span v-if="row.main.job_id" class="block text-xs text-azul-medio/70 mt-0.5">

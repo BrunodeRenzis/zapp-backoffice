@@ -275,14 +275,15 @@ async function saveFees() {
 
       <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
         <table class="w-full text-sm">
+          <caption class="sr-only">Pagos de trabajos</caption>
           <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
             <tr>
-              <th class="text-left font-semibold px-4 py-3">Trabajo</th>
-              <th class="text-left font-semibold px-4 py-3">Cliente → Profesional</th>
-              <th class="text-right font-semibold px-4 py-3">Pagó</th>
-              <th class="text-right font-semibold px-4 py-3">Zapp</th>
-              <th class="text-right font-semibold px-4 py-3">Profesional</th>
-              <th class="text-left font-semibold px-4 py-3">Estado</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Trabajo</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Cliente → Profesional</th>
+              <th scope="col" class="text-right font-semibold px-4 py-3">Pagó</th>
+              <th scope="col" class="text-right font-semibold px-4 py-3">Zapp</th>
+              <th scope="col" class="text-right font-semibold px-4 py-3">Profesional</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Estado</th>
             </tr>
           </thead>
           <tbody>
@@ -299,12 +300,12 @@ async function saveFees() {
                 <p class="text-xs text-azul-medio">{{ formatDate(paidAt(p)) }}</p>
               </td>
               <td class="px-4 py-3">
-                <button class="block text-left text-dark hover:text-azul-acero" @click.stop="router.push(`/users/${p.client_id}`)">
+                <RouterLink :to="`/users/${p.client_id}`" class="block w-fit text-dark hover:text-azul-acero" @click.stop>
                   {{ p.client?.full_name ?? '—' }}
-                </button>
-                <button class="block text-left text-xs text-azul-medio hover:text-azul-acero" @click.stop="router.push(`/users/${p.professional_id}`)">
-                  → {{ p.professional?.full_name ?? '—' }}
-                </button>
+                </RouterLink>
+                <p class="text-xs text-azul-medio">
+                  → <RouterLink :to="`/users/${p.professional_id}`" class="hover:text-azul-acero" @click.stop>{{ p.professional?.full_name ?? '—' }}</RouterLink>
+                </p>
               </td>
               <td class="px-4 py-3 text-right text-dark whitespace-nowrap">
                 {{ formatCurrency(Number(p.amount_paid)) }}

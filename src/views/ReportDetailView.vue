@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted , useId } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/stores/auth.store'
@@ -13,6 +13,7 @@ import AppButton from '@/components/AppButton.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import AppDialog from '@/components/AppDialog.vue'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -32,9 +33,9 @@ const processing = ref(false)
 const adminNotes = ref('')
 // Decisión sobre el pago que se está confirmando
 const decision = ref<'release' | 'refund' | null>(null)
-// Título de la ventana de confirmación, para que se anuncie como diálogo
-const dialogTitleId = useId()
 const alsoBlock = ref(false)
+
+const roleLabel = (role: string) => (role === 'professional' ? 'Profesional' : role === 'client' ? 'Cliente' : role)
 
 const typeLabel: Record<string, string> = {
   abuse: 'Abuso / maltrato', fraud: 'Fraude', spam: 'Spam',
@@ -221,7 +222,7 @@ async function retryRefund() {
 <template>
   <div class="p-8 max-w-4xl">
     <button class="flex items-center gap-1 text-azul-medio text-sm mb-5" @click="router.back()">
-      <AppIcon name="arrow-left" :size="16" />
+      <AppIcon name="arrow-left" color="azul-medio" :size="16" />
       Volver
     </button>
 
@@ -242,24 +243,22 @@ async function retryRefund() {
       <div class="grid grid-cols-2 gap-4 mb-5">
         <AppCard v-if="reporter">
           <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Denunciante</p>
-          <button class="text-left w-full" @click="router.push(`/users/${reporter.id}`)">
-            <span class="block font-semibold text-dark hover:text-azul-acero">{{ reporter.full_name }}</span>
-          </button>
+          <RouterLink :to="`/users/${reporter.id}`" class="block font-semibold text-dark hover:text-azul-acero">
+            {{ reporter.full_name }}
+          </RouterLink>
           <p class="text-sm text-azul-medio">{{ reporter.email }}</p>
-          <p class="text-xs text-azul-medio/60 mt-1">{{ reporter.role }} · DNI {{ reporter.dni ?? '—' }}</p>
+          <p class="text-xs text-azul-medio/60 mt-1">{{ roleLabel(reporter.role) }} · DNI {{ reporter.dni ?? '—' }}</p>
         </AppCard>
 
         <AppCard v-if="reported">
           <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Denunciado</p>
-          <button class="text-left w-full" @click="router.push(`/users/${reported.id}`)">
-            <span class="block font-semibold text-dark hover:text-azul-acero">
-              {{ reported.full_name }}
-              <AppBadge v-if="reported.is_blocked" color="red" class="ml-1">Bloqueado</AppBadge>
-            </span>
-          </button>
+          <p class="font-semibold text-dark">
+            <RouterLink :to="`/users/${reported.id}`" class="hover:text-azul-acero">{{ reported.full_name }}</RouterLink>
+            <AppBadge v-if="reported.is_blocked" color="red" class="ml-1">Bloqueado</AppBadge>
+          </p>
           <p class="text-sm text-azul-medio">{{ reported.email }}</p>
           <p class="text-xs text-azul-medio/60 mt-1">
-            {{ reported.role }} · <AppIcon name="star" :size="12" filled class="inline-block align-[-1px] text-amarillo" /> {{ Number(reported.rating_avg ?? 0).toFixed(1) }} · {{ reported.cancelled_jobs_count }} cancelados
+            {{ roleLabel(reported.role) }} · <AppIcon name="star-filled" color="amarillo" :size="12" class="inline-block align-[-1px]" /> {{ Number(reported.rating_avg ?? 0).toFixed(1) }} · {{ reported.cancelled_jobs_count }} cancelados
           </p>
         </AppCard>
       </div>
@@ -411,7 +410,7 @@ async function retryRefund() {
             Desestimar denuncia
           </AppButton>
           <AppButton variant="danger" full :loading="processing" @click="resolve('block')">
-            <AppIcon name="ban" :size="16" />
+            <AppIcon name="ban" color="blanco" :size="16" />
             Bloquear al denunciado
           </AppButton>
         </div>
@@ -427,27 +426,26 @@ async function retryRefund() {
     </template>
 
     <!-- Confirmación de la decisión sobre el pago -->
-    <div v-if="decision" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="decision = null">
-      <div role="dialog" aria-modal="true" :aria-labelledby="dialogTitleId" class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
-        <h2 :id="dialogTitleId" class="text-lg font-bold text-dark mb-1">
-          {{ decision === 'release' ? 'Liberar el pago al profesional' : 'Devolver el pago al cliente' }}
-        </h2>
-        <p class="text-sm text-azul-medio mb-4">
-          <template v-if="decision === 'release'">
-            El trabajo pasa a completado y {{ proName }} recibe {{ formatCurrency(payment?.professional_net ?? null) }} en sus ganancias.
-          </template>
-          <template v-else>
-            El trabajo se cancela y le devolvemos {{ formatCurrency(payment?.amount_paid ?? null) }} a {{ clientName }} por MercadoPago.
-          </template>
-          No se puede deshacer.
-        </p>
-        <div class="flex gap-3">
-          <AppButton variant="ghost" full @click="decision = null">Cancelar</AppButton>
-          <AppButton :variant="decision === 'release' ? 'secondary' : 'danger'" full :loading="processing" @click="confirmDecision">
-            Confirmar
-          </AppButton>
-        </div>
+    <AppDialog
+      v-if="decision"
+      :title="decision === 'release' ? 'Liberar el pago al profesional' : 'Devolver el pago al cliente'"
+      @close="decision = null"
+    >
+      <p class="text-sm text-azul-medio mb-4">
+        <template v-if="decision === 'release'">
+          El trabajo pasa a completado y {{ proName }} recibe {{ formatCurrency(payment?.professional_net ?? null) }} en sus ganancias.
+        </template>
+        <template v-else>
+          El trabajo se cancela y le devolvemos {{ formatCurrency(payment?.amount_paid ?? null) }} a {{ clientName }} por MercadoPago.
+        </template>
+        No se puede deshacer.
+      </p>
+      <div class="flex gap-3">
+        <AppButton variant="ghost" full @click="decision = null">Cancelar</AppButton>
+        <AppButton :variant="decision === 'release' ? 'secondary' : 'danger'" full :loading="processing" @click="confirmDecision">
+          Confirmar
+        </AppButton>
       </div>
-    </div>
+    </AppDialog>
   </div>
 </template>

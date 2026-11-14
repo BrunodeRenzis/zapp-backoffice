@@ -127,7 +127,7 @@ async function revokeAdmin(row: AdminRow) {
         </AppButton>
       </form>
       <p class="flex items-start gap-1.5 text-[11px] text-azul-medio/80 mt-3">
-        <AppIcon name="info" :size="14" class="mt-px" />
+        <AppIcon name="info" color="azul-medio" :size="14" class="mt-px opacity-80" />
         Para crear administradores nuevos sin cuenta en la app se necesita una Edge Function con service_role (pendiente).
       </p>
     </AppCard>
@@ -137,12 +137,13 @@ async function revokeAdmin(row: AdminRow) {
 
     <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
+        <caption class="sr-only">Administradores</caption>
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>
-            <th class="text-left font-semibold px-4 py-3">Nombre</th>
-            <th class="text-left font-semibold px-4 py-3">Email</th>
-            <th class="text-left font-semibold px-4 py-3">Rol</th>
-            <th class="text-right font-semibold px-4 py-3">Acción</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Nombre</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Email</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Rol</th>
+            <th scope="col" class="text-right font-semibold px-4 py-3">Acción</th>
           </tr>
         </thead>
         <tbody>

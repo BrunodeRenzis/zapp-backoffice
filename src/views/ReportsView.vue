@@ -68,13 +68,14 @@ onMounted(load)
 
     <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
+        <caption class="sr-only">Denuncias, una fila por trabajo</caption>
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>
-            <th class="text-left font-semibold px-4 py-3">Denunciante</th>
-            <th class="text-left font-semibold px-4 py-3">Denunciado</th>
-            <th class="text-left font-semibold px-4 py-3">Motivo</th>
-            <th class="text-left font-semibold px-4 py-3">Fecha</th>
-            <th class="text-left font-semibold px-4 py-3">Estado</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Denunciante</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Denunciado</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Motivo</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Fecha</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Estado</th>
           </tr>
         </thead>
         <tbody>

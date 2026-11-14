@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useToast } from '@/composables/useToast'
 import { useAudit } from '@/composables/useAudit'
@@ -17,7 +16,6 @@ import AppEmptyState from '@/components/AppEmptyState.vue'
 // Detalle de un pago de Pagos y comisiones: el trabajo, las dos partes, los montos y, si el
 // reembolso quedó pendiente, el botón para reintentarlo.
 const props = defineProps<{ id: string }>()
-const router = useRouter()
 const toast = useToast()
 const { log } = useAudit()
 
@@ -128,10 +126,10 @@ async function retryRefund() {
 
 <template>
   <div class="p-8 max-w-4xl">
-    <button class="flex items-center gap-1 text-azul-medio text-sm mb-5" @click="router.push('/payments')">
-      <AppIcon name="arrow-left" :size="16" />
+    <RouterLink to="/payments" class="inline-flex items-center gap-1 text-azul-medio text-sm mb-5">
+      <AppIcon name="arrow-left" color="azul-medio" :size="16" />
       Pagos y comisiones
-    </button>
+    </RouterLink>
 
     <AppSpinner v-if="loading" class="py-16" />
 
@@ -154,7 +152,7 @@ async function retryRefund() {
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div class="flex items-start gap-3 min-w-0">
             <span class="w-9 h-9 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
-              <AppIcon name="alert-triangle" :size="18" />
+              <AppIcon name="alert-triangle" color="red-600" :size="18" />
             </span>
             <div>
               <h2 class="font-semibold text-dark">Reembolso pendiente</h2>
@@ -205,14 +203,14 @@ async function retryRefund() {
             <p v-if="payment.job.cancellation_reason" class="text-xs text-dark mt-3">
               <span class="text-azul-medio">Motivo de la cancelación:</span> {{ payment.job.cancellation_reason }}
             </p>
-            <button
+            <RouterLink
               v-if="reportId"
+              :to="`/reports/${reportId}`"
               class="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-azul-acero hover:underline"
-              @click="router.push(`/reports/${reportId}`)"
             >
-              <AppIcon name="flag" :size="15" />
+              <AppIcon name="flag" color="azul-acero" :size="15" />
               Ver la denuncia de este trabajo
-            </button>
+            </RouterLink>
           </template>
           <p v-else class="text-sm text-azul-medio">No se encontraron los datos del trabajo.</p>
         </AppCard>
@@ -222,17 +220,17 @@ async function retryRefund() {
       <div class="grid md:grid-cols-2 gap-5">
         <AppCard>
           <p class="text-xs text-azul-medio uppercase font-semibold mb-2">Cliente</p>
-          <button class="text-left" @click="router.push(`/users/${payment.client_id}`)">
-            <span class="block font-semibold text-dark hover:text-azul-acero">{{ payment.client?.full_name ?? '—' }}</span>
-            <span class="block text-sm text-azul-medio">{{ payment.client?.email }}</span>
-          </button>
+          <RouterLink :to="`/users/${payment.client_id}`" class="block font-semibold text-dark hover:text-azul-acero">
+            {{ payment.client?.full_name ?? '—' }}
+          </RouterLink>
+          <p class="text-sm text-azul-medio">{{ payment.client?.email }}</p>
         </AppCard>
         <AppCard>
           <p class="text-xs text-azul-medio uppercase font-semibold mb-2">Profesional</p>
-          <button class="text-left" @click="router.push(`/users/${payment.professional_id}`)">
-            <span class="block font-semibold text-dark hover:text-azul-acero">{{ payment.professional?.full_name ?? '—' }}</span>
-            <span class="block text-sm text-azul-medio">{{ payment.professional?.email }}</span>
-          </button>
+          <RouterLink :to="`/users/${payment.professional_id}`" class="block font-semibold text-dark hover:text-azul-acero">
+            {{ payment.professional?.full_name ?? '—' }}
+          </RouterLink>
+          <p class="text-sm text-azul-medio">{{ payment.professional?.email }}</p>
         </AppCard>
       </div>
     </template>

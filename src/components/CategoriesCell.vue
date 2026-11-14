@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, nextTick, onBeforeUnmount } from 'vue'
+import { ref, nextTick, onBeforeUnmount, useId } from 'vue'
+import { placeFloating } from '@/utils/floatingPosition'
 import AppIcon from '@/components/AppIcon.vue'
 
 // Rubros de un profesional en una celda de tabla. Si tiene uno, se muestra como texto; si tiene más,
@@ -8,9 +9,11 @@ import AppIcon from '@/components/AppIcon.vue'
 defineProps<{ categories: string[] }>()
 
 const open = ref(false)
+// El botón dice en su nombre todos los rubros (el lector de pantalla no necesita abrir la lista)
+// y apunta a la lista con aria-controls mientras está abierta
+const panelId = useId()
 const button = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
-const pos = ref({ top: 0, left: 0 })
 // Nombre completo al pasar el mouse, solo si está cortado con "…" y con la lista cerrada
 // (el cartel del navegador tapaba la lista)
 const label = ref<HTMLElement | null>(null)
@@ -26,7 +29,9 @@ function onPointer(e: PointerEvent) {
   close()
 }
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') close()
+  if (e.key !== 'Escape') return
+  close()
+  button.value?.focus()
 }
 function listen(on: boolean) {
   const method = on ? 'addEventListener' : 'removeEventListener'
@@ -46,14 +51,15 @@ async function toggle() {
   if (open.value) return close()
   const box = button.value?.getBoundingClientRect()
   if (!box) return
-  pos.value = { top: box.bottom + 6, left: box.left }
+  // Se ubica antes de dibujarlo, así aparece directamente debajo del botón
+  placeFloating(panelId, box.bottom + 6, box.left)
   open.value = true
   hint.value = undefined
   listen(true)
   // Si no entra abajo, se abre hacia arriba
   await nextTick()
   const height = panel.value?.offsetHeight ?? 0
-  if (pos.value.top + height > window.innerHeight - 8) pos.value = { top: box.top - height - 6, left: box.left }
+  if (box.bottom + 6 + height > window.innerHeight - 8) placeFloating(panelId, box.top - height - 6, box.left)
 }
 
 onBeforeUnmount(() => listen(false))
@@ -67,7 +73,8 @@ onBeforeUnmount(() => listen(false))
     ref="button"
     type="button"
     :aria-expanded="open"
-    :aria-label="`${categories[0]}: ver los otros ${categories.length - 1} rubros`"
+    :aria-controls="open ? panelId : undefined"
+    :aria-label="`${categories[0]}; también ofrece ${categories.slice(1).join(', ')}`"
     :title="hint"
     class="flex max-w-full items-center gap-1 text-left transition-colors"
     :class="open ? 'text-azul-acero' : 'text-dark hover:text-azul-acero'"
@@ -77,8 +84,9 @@ onBeforeUnmount(() => listen(false))
     <span ref="label" class="truncate">{{ categories[0] }}</span>
     <AppIcon
       name="chevron-right"
+      color="azul-acero"
       :size="13"
-      class="shrink-0 text-azul-acero transition-transform"
+      class="transition-transform"
       :class="open ? '-rotate-90' : 'rotate-90'"
     />
   </button>
@@ -86,16 +94,14 @@ onBeforeUnmount(() => listen(false))
   <Teleport to="body">
     <div
       v-if="open"
+      :id="panelId"
       ref="panel"
-      role="dialog"
-      aria-label="Otros rubros del profesional"
       class="fixed z-50 min-w-44 max-w-64 rounded-xl border border-black/10 bg-white p-1.5 shadow-lg"
-      :style="{ top: `${pos.top}px`, left: `${pos.left}px` }"
     >
-      <p class="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-azul-medio">
+      <p :id="`${panelId}-titulo`" class="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-azul-medio">
         También ofrece
       </p>
-      <ul>
+      <ul :aria-labelledby="`${panelId}-titulo`">
         <li v-for="category in categories.slice(1)" :key="category" class="rounded-lg px-2.5 py-1.5 text-sm text-dark">
           {{ category }}
         </li>

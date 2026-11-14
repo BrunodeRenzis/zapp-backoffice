@@ -1,6 +1,18 @@
 <script setup lang="ts">
+import spinnerDark from '@/assets/iconos/spinner-dark.svg'
+import spinnerBlanco from '@/assets/iconos/spinner-blanco.svg'
+import spinnerAzulMedio from '@/assets/iconos/spinner-azul-medio.svg'
+
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 type Size = 'sm' | 'md' | 'lg'
+
+// Spinner de carga del color del texto de cada variante
+const SPINNERS: Record<Variant, string> = {
+  primary: spinnerDark,
+  secondary: spinnerBlanco,
+  danger: spinnerBlanco,
+  ghost: spinnerAzulMedio
+}
 
 withDefaults(defineProps<{
   variant?: Variant
@@ -34,10 +46,7 @@ withDefaults(defineProps<{
       }
     ]"
   >
-    <svg v-if="loading" class="animate-spin h-4 w-4 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-    </svg>
+    <img v-if="loading" :src="SPINNERS[variant]" alt="" class="animate-spin h-4 w-4 shrink-0" />
     <slot />
   </button>
 </template>

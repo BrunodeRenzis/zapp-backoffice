@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { RESPUESTA_PROFESIONAL } from '@/composables/useJobReports'
 import { formatCurrency } from '@/composables/useFormatters'
 import type { IconName } from '@/utils/icons'
-import StatCard from '@/components/StatCard.vue'
+import StatCard, { type StatTone } from '@/components/StatCard.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
 
-const router = useRouter()
 const loading = ref(true)
 const stats = ref({
   clients: 0,
@@ -76,39 +74,39 @@ onMounted(async () => {
   loading.value = false
 })
 
-interface Card { label: string; value: number | string; icon: IconName; to: string | null; color: string }
+interface Card { label: string; value: number | string; icon: IconName; to: string | null; tone: StatTone }
 
 // Agrupadas: primero lo que hay que atender. El color va en el ícono; los números, en el color del texto.
 const groups = (): { title: string; cards: Card[] }[] => [
   {
     title: 'Para resolver',
     cards: [
-      { label: 'Denuncias pendientes', value: stats.value.pendingReports, icon: 'flag', to: '/reports', color: 'text-amarillo-dark' },
-      { label: 'Retiros por transferir', value: stats.value.pendingWithdrawals, icon: 'wallet', to: '/withdrawals?filtro=por-transferir', color: 'text-azul-acero' },
-      { label: 'Reembolsos pendientes', value: stats.value.pendingRefunds, icon: 'alert-triangle', to: '/payments?filtro=reembolsos', color: 'text-red-500' }
+      { label: 'Denuncias pendientes', value: stats.value.pendingReports, icon: 'flag', to: '/reports', tone: 'amarillo' },
+      { label: 'Retiros por transferir', value: stats.value.pendingWithdrawals, icon: 'wallet', to: '/withdrawals?filtro=por-transferir', tone: 'azul' },
+      { label: 'Reembolsos pendientes', value: stats.value.pendingRefunds, icon: 'alert-triangle', to: '/payments?filtro=reembolsos', tone: 'rojo' }
     ]
   },
   {
     title: 'Usuarios',
     cards: [
-      { label: 'Clientes', value: stats.value.clients, icon: 'user', to: '/users?role=client', color: 'text-azul-acero' },
-      { label: 'Profesionales', value: stats.value.professionals, icon: 'wrench', to: '/users?role=professional', color: 'text-terracota' },
-      { label: 'Usuarios bloqueados', value: stats.value.blocked, icon: 'ban', to: '/users?status=blocked', color: 'text-red-500' }
+      { label: 'Clientes', value: stats.value.clients, icon: 'user', to: '/users?role=client', tone: 'azul' },
+      { label: 'Profesionales', value: stats.value.professionals, icon: 'wrench', to: '/users?role=professional', tone: 'terracota' },
+      { label: 'Usuarios bloqueados', value: stats.value.blocked, icon: 'ban', to: '/users?status=blocked', tone: 'rojo' }
     ]
   },
   {
     title: 'Negocio',
     cards: [
-      { label: 'Ganado por Zapp este mes', value: formatCurrency(stats.value.earnedThisMonth), icon: 'credit-card', to: '/payments', color: 'text-green-600' },
-      { label: 'Premium activos', value: stats.value.activePremium, icon: 'bolt', to: '/subscriptions', color: 'text-amarillo-dark' }
+      { label: 'Ganado por Zapp este mes', value: formatCurrency(stats.value.earnedThisMonth), icon: 'credit-card', to: '/payments', tone: 'verde' },
+      { label: 'Premium activos', value: stats.value.activePremium, icon: 'bolt', to: '/subscriptions', tone: 'amarillo' }
     ]
   },
   {
     title: 'Acreditaciones',
     cards: [
-      { label: 'Certificaciones aprobadas', value: stats.value.approvedCertifications, icon: 'check-circle', to: '/profile-validation?certificaciones=aprobadas', color: 'text-green-600' },
-      { label: 'Certificaciones rechazadas', value: stats.value.rejectedCertifications, icon: 'x-circle', to: '/profile-validation?certificaciones=rechazadas', color: 'text-red-500' },
-      { label: 'Certificaciones vencidas', value: stats.value.expiredCertifications, icon: 'hourglass', to: '/profile-validation?certificaciones=vencidas', color: 'text-terracota' }
+      { label: 'Certificaciones aprobadas', value: stats.value.approvedCertifications, icon: 'check-circle', to: '/profile-validation?certificaciones=aprobadas', tone: 'verde' },
+      { label: 'Certificaciones rechazadas', value: stats.value.rejectedCertifications, icon: 'x-circle', to: '/profile-validation?certificaciones=rechazadas', tone: 'rojo' },
+      { label: 'Certificaciones vencidas', value: stats.value.expiredCertifications, icon: 'hourglass', to: '/profile-validation?certificaciones=vencidas', tone: 'terracota' }
     ]
   }
 ]
@@ -129,11 +127,10 @@ const groups = (): { title: string; cards: Card[] }[] => [
             v-for="card in group.cards"
             :key="card.label"
             :icon="card.icon"
-            :color="card.color"
+            :tone="card.tone"
             :value="card.value"
             :label="card.label"
-            :clickable="!!card.to"
-            @click="card.to && router.push(card.to)"
+            :to="card.to ?? undefined"
           />
         </div>
       </section>

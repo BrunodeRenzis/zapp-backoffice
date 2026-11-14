@@ -638,17 +638,18 @@ onMounted(load)
     >
       <!-- Anchos fijos: todas las filas iguales y la tabla entra en pantalla (los textos largos se cortan con "…") -->
       <table class="w-full min-w-[1116px] table-fixed text-sm">
+        <caption class="sr-only">Profesionales y sus certificaciones</caption>
         <thead class="bg-crema-dark/50 text-left text-xs uppercase text-azul-medio">
           <tr>
-            <th class="w-[155px] px-3 py-3 font-semibold">Nombre</th>
-            <th class="w-[155px] px-3 py-3 font-semibold">Contacto</th>
-            <th class="w-[140px] px-3 py-3 font-semibold">Rubro(s)</th>
-            <th class="w-[90px] px-3 py-3 font-semibold">Premium</th>
-            <th class="w-[110px] px-3 py-3 font-semibold">Ubicación</th>
-            <th class="w-[85px] px-3 py-3 font-semibold">Puntaje</th>
-            <th class="w-[130px] px-3 py-3 font-semibold">Certificaciones</th>
-            <th class="w-[115px] px-3 py-3 font-semibold">Estado</th>
-            <th class="w-[136px] px-3 py-3 font-semibold">Validar</th>
+            <th scope="col" class="w-[155px] px-3 py-3 font-semibold">Nombre</th>
+            <th scope="col" class="w-[155px] px-3 py-3 font-semibold">Contacto</th>
+            <th scope="col" class="w-[140px] px-3 py-3 font-semibold">Rubro(s)</th>
+            <th scope="col" class="w-[90px] px-3 py-3 font-semibold">Premium</th>
+            <th scope="col" class="w-[110px] px-3 py-3 font-semibold">Ubicación</th>
+            <th scope="col" class="w-[85px] px-3 py-3 font-semibold">Puntaje</th>
+            <th scope="col" class="w-[130px] px-3 py-3 font-semibold">Certificaciones</th>
+            <th scope="col" class="w-[115px] px-3 py-3 font-semibold">Estado</th>
+            <th scope="col" class="w-[136px] px-3 py-3 font-semibold">Validar</th>
           </tr>
         </thead>
         <tbody>
@@ -711,11 +712,14 @@ onMounted(load)
                       : 'border-azul-acero/30 bg-azul-acero/5 text-azul-acero hover:bg-azul-acero/10'
                   "
                   :aria-expanded="expandedProfileIds.includes(item.profile.id)"
+                  :aria-controls="expandedProfileIds.includes(item.profile.id) ? `certificaciones-${item.profile.id}` : undefined"
+                  :aria-label="`Certificaciones de ${item.profile.full_name} (${item.certifications.length} ${item.certifications.length === 1 ? 'cargada' : 'cargadas'})`"
                   @click.stop="toggleExpanded(item.profile.id)"
                 >
                   {{ item.certifications.length }} {{ item.certifications.length === 1 ? 'cargada' : 'cargadas' }}
                   <AppIcon
                     name="chevron-right"
+                    :color="expandedProfileIds.includes(item.profile.id) ? 'blanco' : 'azul-acero'"
                     :size="12"
                     class="transition-transform"
                     :class="expandedProfileIds.includes(item.profile.id) ? '-rotate-90' : 'rotate-90'"
@@ -745,7 +749,7 @@ onMounted(load)
                     :class="profileButtonClasses(item.profile, 'approved')"
                     @click="reviewProfile(item.profile, 'approved')"
                   >
-                    <AppIcon name="check" :size="16" />
+                    <AppIcon name="check" :color="profileStatus(item.profile) === 'approved' ? 'blanco' : 'green-700'" :size="16" />
                   </button>
 
                   <!-- Marcar perfil como "en proceso" -->
@@ -759,19 +763,7 @@ onMounted(load)
                     :class="profileButtonClasses(item.profile, 'pending')"
                     @click="reviewProfile(item.profile, 'pending')"
                   >
-                    <svg
-                      class="size-4"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M12 7v5l3 2" />
-                    </svg>
+                    <AppIcon name="clock" :color="profileStatus(item.profile) === 'pending' ? 'blanco' : 'yellow-700'" :size="16" />
                   </button>
 
                   <!-- Rechazar perfil -->
@@ -785,13 +777,14 @@ onMounted(load)
                     :class="profileButtonClasses(item.profile, 'rejected')"
                     @click="reviewProfile(item.profile, 'rejected')"
                   >
-                    <AppIcon name="x" :size="16" />
+                    <AppIcon name="x" :color="profileStatus(item.profile) === 'rejected' ? 'blanco' : 'red-700'" :size="16" />
                   </button>
                 </div>
               </td>
             </tr>
             <tr
               v-if="expandedProfileIds.includes(item.profile.id)"
+              :id="`certificaciones-${item.profile.id}`"
               class="bg-azul-acero/[0.04]"
             >
               <td colspan="9" class="px-5 py-5 shadow-[inset_4px_0_0_var(--color-azul-acero)]" @click.stop>
@@ -817,7 +810,7 @@ onMounted(load)
                     class="rounded-xl border border-black/10 bg-white shadow-sm"
                   >
                     <div class="flex items-center justify-between border-b border-azul-medio/10 bg-azul-medio/5 px-4 py-2.5">
-                      <h3 class="text-sm font-semibold text-dark" style="font-family: var(--font-sans)">{{ category }}</h3>
+                      <h3 class="font-sans text-sm font-semibold text-dark">{{ category }}</h3>
                       <span class="text-[11px] font-medium text-azul-medio">
                         {{ certifications.length }}
                       </span>
@@ -905,7 +898,7 @@ onMounted(load)
                               class="grid size-7 place-items-center rounded-full border border-green-700/30 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50"
                               @click="reviewCertification(item, certification, 'approved')"
                             >
-                              <AppIcon name="check" :size="14" />
+                              <AppIcon name="check" color="green-700" :size="14" />
                             </button>
                             <button
                               type="button"
@@ -915,7 +908,7 @@ onMounted(load)
                               class="grid size-7 place-items-center rounded-full border border-red-700/30 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                               @click="reviewCertification(item, certification, 'rejected')"
                             >
-                              <AppIcon name="x" :size="14" />
+                              <AppIcon name="x" color="red-700" :size="14" />
                             </button>
                           </div>
                           <!-- Vencida: no se cambia; el profesional sube la renovada -->

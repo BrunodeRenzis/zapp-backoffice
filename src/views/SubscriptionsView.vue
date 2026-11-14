@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useToast } from '@/composables/useToast'
 import { formatDate, formatCurrency } from '@/composables/useFormatters'
@@ -12,7 +11,6 @@ import AppEmptyState from '@/components/AppEmptyState.vue'
 
 // Suscripciones Premium: pase de 30 días que se paga con MercadoPago (supabase/sql/05 de la app).
 // Cancelar no corta el Premium: sigue hasta el vencimiento. Los admins las leen con supabase/sql/18.
-const router = useRouter()
 const toast = useToast()
 
 type Shown = 'active' | 'cancelled' | 'expired'
@@ -136,12 +134,12 @@ function endsLabel(row: Row): string {
     <template v-else>
       <!-- Las mismas tarjetas que el Resumen -->
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <StatCard icon="bolt" color="text-amarillo-dark" :value="stats.active" label="Activos" />
-        <StatCard icon="x-circle" color="text-terracota" :value="stats.cancelled" label="Cancelados" hint="Siguen hasta vencer" />
-        <StatCard icon="hourglass" color="text-azul-acero" :value="stats.endingSoon" label="Vencen en 7 días" />
+        <StatCard icon="bolt" tone="amarillo" :value="stats.active" label="Activos" />
+        <StatCard icon="x-circle" tone="terracota" :value="stats.cancelled" label="Cancelados" hint="Siguen hasta vencer" />
+        <StatCard icon="hourglass" tone="azul" :value="stats.endingSoon" label="Vencen en 7 días" />
         <StatCard
           icon="credit-card"
-          color="text-green-600"
+          tone="verde"
           :value="formatCurrency(stats.monthIncome)"
           label="Cobrado este mes"
           :hint="`${stats.monthCount} ${stats.monthCount === 1 ? 'pago' : 'pagos'}`"
@@ -162,25 +160,26 @@ function endsLabel(row: Row): string {
 
       <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
         <table class="w-full text-sm">
+          <caption class="sr-only">Suscripciones Premium</caption>
           <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
             <tr>
-              <th class="text-left font-semibold px-4 py-3">Usuario</th>
-              <th class="text-left font-semibold px-4 py-3">Plan</th>
-              <th class="text-left font-semibold px-4 py-3">Estado</th>
-              <th class="text-left font-semibold px-4 py-3">Desde</th>
-              <th class="text-left font-semibold px-4 py-3">Vence</th>
-              <th class="text-right font-semibold px-4 py-3">Pagos</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Usuario</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Plan</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Estado</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Desde</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Vence</th>
+              <th scope="col" class="text-right font-semibold px-4 py-3">Pagos</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="r in filtered" :key="r.sub.id" class="border-t border-azul-medio/10 align-top">
               <td class="px-4 py-3">
-                <button class="text-left" @click="router.push(`/users/${r.sub.user_id}`)">
-                  <span class="block font-medium text-dark hover:text-azul-acero">{{ r.user?.full_name ?? 'Usuario sin perfil' }}</span>
-                  <span class="block text-xs text-azul-medio">
-                    {{ r.user?.email }}<template v-if="r.user?.role"> · {{ r.user.role === 'professional' ? 'Profesional' : 'Cliente' }}</template>
-                  </span>
-                </button>
+                <RouterLink :to="`/users/${r.sub.user_id}`" class="block w-fit font-medium text-dark hover:text-azul-acero">
+                  {{ r.user?.full_name ?? 'Usuario sin perfil' }}
+                </RouterLink>
+                <p class="text-xs text-azul-medio">
+                  {{ r.user?.email }}<template v-if="r.user?.role"> · {{ r.user.role === 'professional' ? 'Profesional' : 'Cliente' }}</template>
+                </p>
               </td>
               <td class="px-4 py-3">
                 <p class="text-dark">{{ r.plan?.name ?? '—' }}</p>

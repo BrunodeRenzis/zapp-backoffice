@@ -99,15 +99,16 @@ const filtered = computed(() => {
     <!-- Tabla -->
     <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
+        <caption class="sr-only">Usuarios</caption>
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>
-            <th class="text-left font-semibold px-4 py-3">Nombre</th>
-            <th class="text-left font-semibold px-4 py-3">Email</th>
-            <th class="text-left font-semibold px-4 py-3">DNI</th>
-            <th class="text-left font-semibold px-4 py-3">Rol</th>
-            <th class="text-left font-semibold px-4 py-3">Rating</th>
-            <th class="text-left font-semibold px-4 py-3">Última conexión</th>
-            <th class="text-left font-semibold px-4 py-3">Estado</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Nombre</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Email</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">DNI</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Rol</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Puntaje</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Última conexión</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Estado</th>
           </tr>
         </thead>
         <tbody>
@@ -127,7 +128,7 @@ const filtered = computed(() => {
                 {{ u.role === 'professional' ? 'Profesional' : 'Cliente' }}
               </AppBadge>
             </td>
-            <td class="px-4 py-3 text-azul-medio"><span class="inline-flex items-center gap-1"><AppIcon name="star" :size="14" filled class="text-amarillo" /> {{ Number(u.rating_avg ?? 0).toFixed(1) }}</span></td>
+            <td class="px-4 py-3 text-azul-medio"><span class="inline-flex items-center gap-1"><AppIcon name="star-filled" color="amarillo" :size="14" /> {{ Number(u.rating_avg ?? 0).toFixed(1) }}</span></td>
             <td class="px-4 py-3 text-azul-medio">{{ timeAgo(u.last_seen_at) }}</td>
             <td class="px-4 py-3">
               <AppBadge :color="u.is_blocked ? 'red' : 'green'">

@@ -14,8 +14,6 @@ export default defineConfig({
     port: 5174
   },
   build: {
-    // Los íconos y el logo van siempre como archivos de imagen (Vite mete los chicos dentro del
-    // código como data:image/svg+xml)
     assetsInlineLimit: 0
   }
 })

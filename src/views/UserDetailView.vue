@@ -29,7 +29,6 @@ const processing = ref(false)
 const showBlockModal = ref(false)
 const blockReason = ref('')
 
-// Estado de cada denuncia recibida, con los mismos nombres que el detalle de la denuncia
 const reportStatus: Record<string, { color: 'yellow' | 'blue' | 'green' | 'red' | 'gray'; label: string }> = {
   pending: { color: 'yellow', label: 'Pendiente' },
   under_review: { color: 'blue', label: 'En revisión' },
@@ -109,7 +108,6 @@ async function unblockUser() {
     <AppSpinner v-if="loading" class="py-16" />
 
     <template v-else-if="user">
-      <!-- Header -->
       <div class="flex items-start justify-between gap-4 mb-6">
         <div class="flex items-center gap-4">
           <div class="w-16 h-16 rounded-full bg-azul-acero/15 flex items-center justify-center text-2xl font-bold text-azul-acero">
@@ -138,7 +136,6 @@ async function unblockUser() {
         </AppButton>
       </div>
 
-      <!-- Aviso de bloqueo -->
       <div v-if="user.is_blocked" class="mb-5 p-4 bg-red-50 border border-red-200 rounded-xl">
         <p class="font-semibold text-red-700 text-sm">Usuario bloqueado</p>
         <p class="text-sm text-red-600 mt-1">Motivo: {{ user.block_reason }}</p>
@@ -146,7 +143,6 @@ async function unblockUser() {
       </div>
 
       <div class="grid grid-cols-2 gap-4 mb-6">
-        <!-- Datos -->
         <AppCard>
           <h2 class="text-sm font-semibold text-dark mb-3">Información</h2>
           <dl class="flex flex-col gap-2 text-sm">
@@ -158,7 +154,6 @@ async function unblockUser() {
           </dl>
         </AppCard>
 
-        <!-- Métricas -->
         <AppCard>
           <h2 class="text-sm font-semibold text-dark mb-3">Métricas</h2>
           <dl class="flex flex-col gap-2 text-sm">
@@ -170,7 +165,6 @@ async function unblockUser() {
         </AppCard>
       </div>
 
-      <!-- Denuncias recibidas -->
       <AppCard>
         <h2 class="text-sm font-semibold text-dark mb-3">
           Denuncias recibidas
@@ -198,7 +192,6 @@ async function unblockUser() {
       </AppCard>
     </template>
 
-    <!-- Modal bloqueo -->
     <AppDialog v-if="showBlockModal" title="Bloquear usuario" @close="showBlockModal = false">
       <p class="text-sm text-azul-medio mb-4">
         El usuario verá este mensaje al intentar ingresar. Escribí el motivo del bloqueo:

@@ -22,7 +22,6 @@ const roleFilter = ref<'all' | 'client' | 'professional'>(
 const statusFilter = ref<'all' | 'active' | 'blocked'>(
   (route.query.status as any) ?? 'all'
 )
-// Sin entrar hace N días o más (los que nunca entraron también cuentan)
 const lastSeenFilter = ref<'all' | '7' | '15' | '30'>('all')
 
 async function load() {
@@ -65,7 +64,6 @@ const filtered = computed(() => {
     <h1 class="text-2xl font-bold text-dark mb-1">Usuarios</h1>
     <p class="text-sm text-azul-medio mb-6">{{ filtered.length }} {{ filtered.length === 1 ? 'usuario' : 'usuarios' }}</p>
 
-    <!-- Filtros -->
     <div class="flex flex-wrap items-center gap-3 mb-5">
       <input
         v-model="search"
@@ -96,7 +94,6 @@ const filtered = computed(() => {
 
     <AppEmptyState v-else-if="!filtered.length" icon="search" title="No se encontraron usuarios" text="Probá con otra búsqueda o con otros filtros." />
 
-    <!-- Tabla -->
     <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
         <caption class="sr-only">Usuarios</caption>

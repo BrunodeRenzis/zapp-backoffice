@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { ref, useId, onMounted, onBeforeUnmount } from 'vue'
 
-// Ventana de confirmación. Al abrirse lleva el foco adentro (al primer campo o, si no hay, a la
-// ventana, así el lector de pantalla lee el título), lo mantiene adentro con Tab, se cierra con
-// Escape o tocando afuera y, al cerrarse, devuelve el foco al botón que la abrió.
 defineProps<{ title: string }>()
 const emit = defineEmits<{ close: [] }>()
 
@@ -46,7 +43,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
-  // Si el botón ya no está (por ejemplo, la fila cambió de estado), el foco queda donde lo deje el navegador
   if (opener?.isConnected) opener.focus()
 })
 </script>

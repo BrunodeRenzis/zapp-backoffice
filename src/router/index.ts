@@ -7,7 +7,6 @@ declare module 'vue-router' {
     requiresAuth?: boolean
     requiresSuperAdmin?: boolean
     guestOnly?: boolean
-    // Título de la pestaña del navegador
     title?: string
   }
 }
@@ -18,6 +17,12 @@ const routes: RouteRecordRaw[] = [
     name: 'login',
     component: () => import('@/views/LoginView.vue'),
     meta: { guestOnly: true, title: 'Iniciar sesión' }
+  },
+  {
+    path: '/set-password',
+    name: 'set-password',
+    component: () => import('@/views/SetPasswordView.vue'),
+    meta: { title: 'Creá tu contraseña' }
   },
   {
     path: '/',
@@ -71,7 +76,6 @@ router.beforeEach(async (to) => {
   }
 })
 
-// Título de la pestaña según la pantalla, así se distinguen y el lector de pantalla anuncia el cambio
 router.afterEach((to) => {
   document.title = to.meta.title ? `${to.meta.title} · Zapp Admin` : 'Zapp Admin'
 })

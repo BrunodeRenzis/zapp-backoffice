@@ -24,7 +24,6 @@ const statusBadge: Record<string, { color: any; label: string }> = {
   resolved_dismissed:  { color: 'gray',   label: 'Desestimada' }
 }
 
-// Las denuncias de un mismo trabajo (la del cliente y la versión del profesional) van en una sola fila
 const rows = computed(() => groupReportsByJob(reports.value))
 const filteredRows = computed(() =>
   statusFilter.value === 'all' ? rows.value : rows.value.filter(row => row.status === statusFilter.value)
@@ -37,7 +36,6 @@ async function load() {
     .select('*, job:jobs(id, title, status)')
     .order('created_at', { ascending: false })
 
-  // Si falla, que se vea: si no, la lista queda vacía como si no hubiera denuncias
   if (error) toast.error(`No se pudieron cargar las denuncias: ${error.message}`)
   reports.value = await withPeople((data as Report[]) ?? [])
   loading.value = false

@@ -1,8 +1,3 @@
-// Íconos del backoffice: son archivos en src/assets/iconos, uno por ícono y color, con el nombre
-// "<ícono>-<color>.svg" (por ejemplo flag-azul-acero.svg). Los trazos son los de la app (zapp-pwa),
-// basados en Lucide (lucide.dev, licencia ISC). Una imagen no toma el color del texto, por eso cada
-// color es un archivo aparte; para sumar uno, se agrega el .svg con ese nombre en la carpeta.
-
 export type IconName =
   | 'alert-triangle'
   | 'arrow-left'
@@ -33,7 +28,6 @@ export type IconName =
   | 'x'
   | 'x-circle'
 
-// Colores de la marca (style.css) y algunos de Tailwind (verdes, rojos y amarillo de los estados)
 export type IconColor =
   | 'blanco'
   | 'dark'

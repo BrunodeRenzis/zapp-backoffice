@@ -2,8 +2,6 @@
 import { computed } from 'vue'
 import type { IconColor, IconName } from '@/utils/icons'
 
-// Ícono de línea como imagen: src/assets/iconos/<name>-<color>.svg. Es decorativo (alt vacío):
-// el texto de al lado o el aria-label del botón dice qué es.
 const ICONOS = import.meta.glob<string>('../assets/iconos/*.svg', { eager: true, import: 'default' })
 
 const props = withDefaults(defineProps<{ name: IconName; color?: IconColor; size?: number }>(), {

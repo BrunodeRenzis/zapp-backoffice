@@ -29,9 +29,7 @@ onMounted(async () => {
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'client'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'professional'),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('is_blocked', true),
-    // La versión del profesional va junto con la denuncia del cliente: no se cuenta aparte
     supabase.from('reports').select('id', { count: 'exact', head: true }).eq('status', 'pending').neq('reason', RESPUESTA_PROFESIONAL),
-    // Aprobadas y vigentes (las vencidas van aparte)
     supabase.from('certifications').select('id', { count: 'exact', head: true })
       .eq('is_checked', true)
       .eq('is_active', true)
@@ -44,15 +42,12 @@ onMounted(async () => {
       .eq('is_checked', true)
       .eq('is_active', true)
       .eq('is_expired', true),
-    // Lo que le quedó a Zapp de los pagos de este mes ya liberados (como en Pagos y comisiones)
     supabase.from('job_payments').select('amount_paid, professional_net')
       .eq('status', 'released')
       .gte('approved_at', monthStart),
-    // Premium vigente (la cancelada sigue hasta vencer, pero ya no renueva)
     supabase.from('user_subscriptions').select('id', { count: 'exact', head: true })
       .eq('status', 'active')
       .gt('ends_at', now.toISOString()),
-    // Reembolsos pendientes: trabajo cancelado con el pago todavía retenido
     supabase.from('job_payments').select('id, job:jobs!inner(status)', { count: 'exact', head: true })
       .eq('status', 'approved')
       .eq('job.status', 'cancelled')
@@ -76,7 +71,6 @@ onMounted(async () => {
 
 interface Card { label: string; value: number | string; icon: IconName; to: string | null; tone: StatTone }
 
-// Agrupadas: primero lo que hay que atender. El color va en el ícono; los números, en el color del texto.
 const groups = (): { title: string; cards: Card[] }[] => [
   {
     title: 'Para resolver',

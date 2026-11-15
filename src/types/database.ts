@@ -44,14 +44,12 @@ export interface UserRoleRow {
 }
 
 export type ReportType = 'abuse' | 'fraud' | 'spam' | 'inappropriate' | 'no_show' | 'other'
-// resolved: resuelta sin bloquear a nadie (la usan las denuncias de un trabajo, ver JobReport)
 export type ReportStatus = 'pending' | 'under_review' | 'resolved' | 'resolved_blocked' | 'resolved_dismissed'
 
 export interface Report {
   id: string
   reporter_id: string
   reported_id: string
-  // Trabajo desde el que se denunció (las denuncias viejas no lo tienen)
   job_id: string | null
   type: ReportType
   reason: string
@@ -63,12 +61,10 @@ export interface Report {
   admin_notes: string | null
   created_at: string
   updated_at: string
-  // Joined
   reporter?: Profile
   reported?: Profile
 }
 
-// Trabajo y pago, para revisar las denuncias de un trabajo
 export type JobStatus = 'open' | 'quoted' | 'accepted' | 'in_progress' | 'completed' | 'cancelled'
 
 export interface Job {
@@ -100,22 +96,18 @@ export interface JobPayment {
   refunded_at: string | null
 }
 
-// Pago de un trabajo completo (supabase/sql/01 de la app), para Pagos y comisiones
 export interface JobPaymentDetail extends JobPayment {
   client_id: string
   professional_id: string
-  // Monto del presupuesto; el cliente paga amount_paid (amount − descuento por referidos)
   amount: number
   discount_amount: number
   platform_fee: number
   created_at: string
-  // Joined
   job?: { id: string; title: string; status: JobStatus } | null
   client?: Pick<Profile, 'full_name' | 'email'> | null
   professional?: Pick<Profile, 'full_name' | 'email'> | null
 }
 
-// Comisión de la plataforma (una sola fila). premium_fee_percent: la que pagan los profesionales Premium
 export interface PlatformSettings {
   id: string
   platform_fee_percent: number
@@ -124,7 +116,6 @@ export interface PlatformSettings {
   updated_by: string | null
 }
 
-// Premium: pase de 30 días (supabase/sql/05 de la app)
 export type SubscriptionStatus = 'active' | 'inactive' | 'cancelled' | 'expired'
 
 export interface Plan {
@@ -152,7 +143,6 @@ export interface SubscriptionPayment {
   created_at: string
 }
 
-// Pedido de retiro del saldo de un profesional (supabase/sql/01 y 16 de la app)
 export type WithdrawalStatus = 'requested' | 'paid' | 'rejected'
 
 export interface WithdrawalRequest {
@@ -165,9 +155,7 @@ export interface WithdrawalRequest {
   paid_at: string | null
   resolved_by: string | null
   resolved_at: string | null
-  // N.º de operación al pagar, o el motivo al rechazar
   admin_note: string | null
-  // Joined
   professional?: Pick<Profile, 'full_name' | 'email'>
 }
 

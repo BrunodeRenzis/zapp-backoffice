@@ -24,14 +24,12 @@ const { log } = useAudit()
 const report = ref<Report | null>(null)
 const reporter = ref<Profile | null>(null)
 const reported = ref<Profile | null>(null)
-// Si la denuncia es de un trabajo: todas las de ese trabajo (la del cliente y la versión del profesional), el trabajo y su pago
 const jobReports = ref<Report[]>([])
 const job = ref<Job | null>(null)
 const payment = ref<JobPayment | null>(null)
 const loading = ref(true)
 const processing = ref(false)
 const adminNotes = ref('')
-// Decisión sobre el pago que se está confirmando
 const decision = ref<'release' | 'refund' | null>(null)
 const alsoBlock = ref(false)
 
@@ -63,12 +61,9 @@ const paymentBadge: Record<JobPaymentStatus, { color: any; label: string }> = {
   rejected: { color: 'red',    label: 'Rechazado' }
 }
 
-// Las denuncias que se resuelven juntas: las del trabajo, o esta sola si no tiene trabajo
 const group = computed(() => jobReports.value.length ? jobReports.value : report.value ? [report.value] : [])
 const openReports = computed(() => group.value.filter(isOpen))
-// Con el pago en garantía, resolver es decidir qué pasa con la plata
 const canDecidePayment = computed(() => job.value?.status === 'in_progress' && payment.value?.status === 'approved')
-// Se canceló para devolver la plata pero el reembolso no llegó a hacerse
 const refundPending = computed(() => job.value?.status === 'cancelled' && payment.value?.status === 'approved')
 
 const clientName = computed(() => nameOf(job.value?.client_id) ?? 'el cliente')
@@ -129,14 +124,12 @@ async function blockReported() {
     blocked_at: new Date().toISOString(),
     blocked_by: auth.user!.id
   }).eq('id', reported.value.id).select('id')
-  // Sin error pero sin filas: la base no lo dejó cambiar (RLS)
   if (error || !data?.length) {
     throw new Error(`No se pudo bloquear a ${reported.value.full_name}${error ? `: ${error.message}` : ''}`)
   }
   await log('block_user', reported.value.id, { via_report: report.value.id })
 }
 
-// Sin pago en garantía: desestimar o bloquear, como siempre (todas las denuncias del trabajo juntas)
 async function resolve(action: 'block' | 'dismiss') {
   if (!report.value) return
   processing.value = true
@@ -163,7 +156,6 @@ async function resolve(action: 'block' | 'dismiss') {
   }
 }
 
-// Con el pago en garantía: liberarlo al profesional o devolvérselo al cliente
 async function confirmDecision() {
   if (!report.value || !job.value || !decision.value) return
   const chosen = decision.value
@@ -239,7 +231,6 @@ async function retryRefund() {
         </AppBadge>
       </div>
 
-      <!-- Denunciante y denunciado -->
       <div class="grid grid-cols-2 gap-4 mb-5">
         <AppCard v-if="reporter">
           <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Denunciante</p>
@@ -263,7 +254,6 @@ async function retryRefund() {
         </AppCard>
       </div>
 
-      <!-- Trabajo y pago -->
       <div v-if="report.job_id" class="grid grid-cols-3 gap-4 mb-5">
         <AppCard class="col-span-2">
           <div class="flex items-start justify-between gap-3 mb-2">
@@ -315,7 +305,6 @@ async function retryRefund() {
         </AppCard>
       </div>
 
-      <!-- Denuncias del trabajo: la del cliente y la versión del profesional -->
       <template v-if="jobReports.length">
         <AppCard v-for="r in jobReports" :key="r.id" class="mb-4">
           <div class="flex items-center justify-between mb-2">
@@ -335,13 +324,11 @@ async function retryRefund() {
         </AppCard>
       </template>
 
-      <!-- Denuncia sin trabajo -->
       <AppCard v-else class="mb-5">
         <h2 class="text-sm font-semibold text-dark mb-2">Detalle de la denuncia</h2>
         <p class="text-sm font-medium text-dark">{{ report.reason }}</p>
         <p v-if="report.description" class="text-sm text-azul-medio mt-2 leading-relaxed">{{ report.description }}</p>
 
-        <!-- Evidencia -->
         <div v-if="report.evidence_urls?.length" class="mt-4">
           <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Evidencia</p>
           <div class="flex gap-2 flex-wrap">
@@ -358,7 +345,6 @@ async function retryRefund() {
         </div>
       </AppCard>
 
-      <!-- Reembolso que quedó pendiente -->
       <AppCard v-if="refundPending" class="mb-5 border-red-200 bg-red-50/40">
         <h2 class="text-sm font-semibold text-dark mb-1">El reembolso quedó pendiente</h2>
         <p class="text-sm text-azul-medio mb-3">
@@ -367,7 +353,6 @@ async function retryRefund() {
         <AppButton variant="danger" :loading="processing" @click="retryRefund">Reintentar reembolso</AppButton>
       </AppCard>
 
-      <!-- Resolución con el pago en garantía -->
       <AppCard v-if="openReports.length && canDecidePayment">
         <h2 class="text-sm font-semibold text-dark mb-1">Resolución</h2>
         <p class="text-sm text-azul-medio mb-3">
@@ -395,7 +380,6 @@ async function retryRefund() {
         </div>
       </AppCard>
 
-      <!-- Resolución sin pago en garantía -->
       <AppCard v-else-if="openReports.length">
         <h2 class="text-sm font-semibold text-dark mb-3">Resolución</h2>
         <textarea
@@ -416,7 +400,6 @@ async function retryRefund() {
         </div>
       </AppCard>
 
-      <!-- Ya resuelta -->
       <AppCard v-else>
         <p class="text-sm text-azul-medio">
           Denuncia resuelta el {{ formatDate(report.reviewed_at) }}.
@@ -425,7 +408,6 @@ async function retryRefund() {
       </AppCard>
     </template>
 
-    <!-- Confirmación de la decisión sobre el pago -->
     <AppDialog
       v-if="decision"
       :title="decision === 'release' ? 'Liberar el pago al profesional' : 'Devolver el pago al cliente'"

@@ -12,17 +12,13 @@ import AppButton from '@/components/AppButton.vue'
 import AppEmptyState from '@/components/AppEmptyState.vue'
 import AppDialog from '@/components/AppDialog.vue'
 
-// Pedidos de retiro de los profesionales: alguien de Zapp transfiere desde MercadoPago y lo marca acá.
-// Al rechazar, el monto vuelve solo al saldo del profesional (supabase/sql/16 de la app).
 const toast = useToast()
 const { log } = useAudit()
 
 const withdrawals = ref<WithdrawalRequest[]>([])
 const loading = ref(true)
-// Todos por defecto; la tarjeta del Resumen abre con ?filtro=por-transferir
 const statusFilter = ref<'all' | WithdrawalStatus>(useRoute().query.filtro === 'por-transferir' ? 'requested' : 'all')
 const processing = ref(false)
-// Pedido y decisión que se están confirmando
 const current = ref<WithdrawalRequest | null>(null)
 const decision = ref<'paid' | 'rejected'>('paid')
 const note = ref('')
@@ -180,7 +176,6 @@ async function confirm() {
       </table>
     </div>
 
-    <!-- Confirmación -->
     <AppDialog
       v-if="current"
       :title="decision === 'paid' ? 'Marcar como transferido' : 'Rechazar el retiro'"

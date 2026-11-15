@@ -12,11 +12,8 @@ import CategoriesCell from '@/components/CategoriesCell.vue'
 
 type Row = Record<string, unknown>
 type ProfessionalProfile = Profile & Row
-// expired: aprobada pero vencida (la marca la tarea diaria de la app, supabase/sql/09)
 type CertificationStatus = 'pending' | 'approved' | 'rejected' | 'expired'
 type ProfileStatus = 'pending' | 'approved' | 'rejected'
-
-// TODO Agregar en el dashboard cuantas certificaciones se rechazaron y cuantas se aprobaron
 
 interface PendingCertification {
   id: string
@@ -46,15 +43,11 @@ const errorMessage = ref('')
 const certificationNotice = ref('')
 const search = ref('')
 const categoryFilter = ref('all')
-// Certificaciones: con alguna en cierto estado, con alguna cargada o sin ninguna
 type CertFilter = 'all' | CertificationStatus | 'any' | 'none'
-// ?certificaciones=aprobadas|rechazadas|vencidas|pendientes (las tarjetas del Resumen)
 const DESDE_RESUMEN: Record<string, CertFilter> = { aprobadas: 'approved', rechazadas: 'rejected', vencidas: 'expired', pendientes: 'pending' }
 const certFilter = ref<CertFilter>(DESDE_RESUMEN[String(useRoute().query.certificaciones ?? '')] ?? 'all')
-// Estado de la validación del perfil (la etiqueta de la columna Estado)
 type ProfileState = 'approved' | 'pending' | 'rejected' | 'expired'
 const stateFilter = ref<'all' | ProfileState>('all')
-// Rubros activos de service_categories: el filtro los muestra todos, no solo los que ya tienen profesionales
 const allCategoryNames = ref<string[]>([])
 const expandedProfileIds = ref<string[]>([])
 const processingIds = ref<string[]>([])
@@ -74,7 +67,6 @@ const filteredProfessionals = computed(() => professionals.value.filter(({ profi
   const matchesSearch = !query || [profile.full_name, profile.email, profile.phone, profile.professional_title]
     .some(value => (value as string | null)?.toLocaleLowerCase('es').includes(query))
 
-  // Solo quienes ofrecen el rubro (una certificación de un rubro que no ofrece no cuenta)
   const matchesCategory = categoryFilter.value === 'all' || categories.includes(categoryFilter.value)
 
   const matchesCert = matchesCertFilter({ profile, categories, certifications }, certFilter.value)
@@ -83,7 +75,6 @@ const filteredProfessionals = computed(() => professionals.value.filter(({ profi
   return matchesSearch && matchesCategory && matchesCert && matchesState
 }))
 
-// Con un rubro filtrado, ese va primero en la celda (y los demás quedan en el desplegable)
 function orderedCategories(categories: string[]): string[] {
   const selected = categoryFilter.value
   if (selected === 'all' || !categories.includes(selected)) return categories
@@ -97,7 +88,6 @@ function matchesCertFilter(item: ProfessionalWithCertifications, filter: CertFil
   return item.certifications.some(certification => certification.status === filter)
 }
 
-// Cuántos profesionales hay en cada opción de los filtros (sobre todos, sin contar los otros filtros)
 const certCounts = computed(() => Object.fromEntries(
   (['pending', 'approved', 'expired', 'rejected', 'any', 'none'] as CertFilter[])
     .map(filter => [filter, professionals.value.filter(item => matchesCertFilter(item, filter)).length])
@@ -152,7 +142,6 @@ function formatDate(value: string | null): string {
     : date.toLocaleDateString('es-AR')
 }
 
-// Etiqueta y color del estado de revisión de cada certificación.
 function statusLabel(status: CertificationStatus): string {
   if (status === 'approved') return 'Aprobada'
   if (status === 'rejected') return 'Rechazada'
@@ -167,7 +156,6 @@ function statusBadgeColor(status: CertificationStatus): 'green' | 'red' | 'yello
   return 'yellow'
 }
 
-// Clases suaves para el fondo de la tarjeta, según el estado.
 function statusCardClasses(status: CertificationStatus): string {
   if (status === 'approved') return 'border-green-200 bg-green-50/40'
   if (status === 'rejected') return 'border-red-200 bg-red-50/40'
@@ -175,14 +163,12 @@ function statusCardClasses(status: CertificationStatus): string {
   return ''
 }
 
-// Perdió la verificación por vencimiento: tenía acreditaciones aprobadas y ya no le queda ninguna vigente
 function lostByExpiry({ profile, certifications }: ProfessionalWithCertifications): boolean {
   return profile.is_verified == null &&
     certifications.some(c => c.status === 'expired') &&
     !certifications.some(c => c.status === 'approved')
 }
 
-// Etiqueta del perfil: "Vencida" explica por qué volvió a "en proceso" (se le vencieron las acreditaciones)
 function profileState(item: ProfessionalWithCertifications): ProfileState {
   return lostByExpiry(item) ? 'expired' : profileStatus(item.profile)
 }
@@ -193,10 +179,6 @@ function profileBadge(item: ProfessionalWithCertifications): { color: 'green' | 
   return { color: profileStatusBadgeColor(status), label: profileStatusLabel(status) }
 }
 
-// Estado de verificación del perfil del profesional, según is_verified:
-// - true  → verificado
-// - false → rechazado
-// - null / undefined → en proceso (todavía sin revisar)
 function profileStatus(profile: ProfessionalProfile): ProfileStatus {
   if (profile.is_verified === true) return 'approved'
   if (profile.is_verified === false) return 'rejected'
@@ -215,8 +197,6 @@ function profileStatusBadgeColor(status: ProfileStatus): 'green' | 'red' | 'yell
   return 'yellow'
 }
 
-// Clases de cada botón de revisión del perfil: relleno sólido si es el estado activo,
-// solo borde y texto de color si no lo es.
 function profileButtonClasses(profile: ProfessionalProfile, target: ProfileStatus): string {
   const active = profileStatus(profile) === target
 
@@ -246,13 +226,11 @@ function setProcessing(id: string, processing: boolean) {
 async function reviewProfile(profile: ProfessionalProfile, decision: ProfileStatus) {
   if (processingIds.value.includes(profile.id)) return
 
-  // Si ya está en ese estado, no hace falta pegarle a la base de datos.
   if (profileStatus(profile) === decision) return
 
   setProcessing(profile.id, true)
 
   try {
-    // approved → true, rejected → false, pending ("en proceso") → null
     const nextValue: boolean | null =
       decision === 'approved' ? true : decision === 'rejected' ? false : null
 
@@ -305,7 +283,6 @@ async function reviewCertification(
 
   if (processingIds.value.includes(processingId)) return
 
-  // Si había perdido la verificación porque se le vencieron las acreditaciones, aprobar la renovada lo vuelve a verificar
   const reverify = decision === 'approved' && lostByExpiry(item)
 
   setProcessing(processingId, true)
@@ -480,7 +457,6 @@ async function load() {
         const profileId = textValue(row, ['professional_id'])
         const realId = row.id != null ? String(row.id) : ''
 
-        // Acreditaciones de alguien que no está en la lista (no es profesional o ya no existe): no se muestran
         if (!profileId || !profileIds.includes(profileId)) continue
 
         if (!realId) continue
@@ -636,7 +612,6 @@ onMounted(load)
       v-else
       class="mt-5 overflow-x-auto rounded-xl border border-black/10 bg-white shadow-sm"
     >
-      <!-- Anchos fijos: todas las filas iguales y la tabla entra en pantalla (los textos largos se cortan con "…") -->
       <table class="w-full min-w-[1116px] table-fixed text-sm">
         <caption class="sr-only">Profesionales y sus certificaciones</caption>
         <thead class="bg-crema-dark/50 text-left text-xs uppercase text-azul-medio">
@@ -676,7 +651,6 @@ onMounted(load)
                 <p class="truncate" :title="item.profile.email || ''">{{ item.profile.email || '—' }}</p>
                 <p class="mt-1">{{ item.profile.phone || '—' }}</p>
               </td>
-              <!-- El primero y, si tiene más, "+N" despliega la lista completa -->
               <td class="px-3 py-3 text-dark">
                 <CategoriesCell :categories="orderedCategories(item.categories)" />
               </td>
@@ -734,11 +708,9 @@ onMounted(load)
                   {{ profileBadge(item).label }}
                 </AppBadge>
               </td>
-              <!-- Botones para cambiar el estado, en el mismo lugar en todas las filas -->
               <td class="px-3 py-3">
                 <div class="flex items-center gap-2">
 
-                  <!-- Aprobar perfil -->
                   <button
                     type="button"
                     :disabled="processingIds.includes(item.profile.id)"
@@ -752,7 +724,6 @@ onMounted(load)
                     <AppIcon name="check" :color="profileStatus(item.profile) === 'approved' ? 'blanco' : 'green-700'" :size="16" />
                   </button>
 
-                  <!-- Marcar perfil como "en proceso" -->
                   <button
                     type="button"
                     :disabled="processingIds.includes(item.profile.id)"
@@ -766,7 +737,6 @@ onMounted(load)
                     <AppIcon name="clock" :color="profileStatus(item.profile) === 'pending' ? 'blanco' : 'yellow-700'" :size="16" />
                   </button>
 
-                  <!-- Rechazar perfil -->
                   <button
                     type="button"
                     :disabled="processingIds.includes(item.profile.id)"
@@ -911,7 +881,6 @@ onMounted(load)
                               <AppIcon name="x" color="red-700" :size="14" />
                             </button>
                           </div>
-                          <!-- Vencida: no se cambia; el profesional sube la renovada -->
                           <p
                             v-else-if="certification.status === 'expired'"
                             class="text-[11px] text-terracota"

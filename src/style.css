@@ -13,7 +13,6 @@
   --color-azul-acero-dark: #2B4870;
   --color-dark: #1E2A35;
 
-  /* Las mismas de la app: Montserrat para el texto, Arvo para los títulos */
   --font-sans: 'Montserrat', 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Arvo', Georgia, serif;
 
@@ -22,11 +21,9 @@
   --radius-lg: 1rem;
   --radius-xl: 1.5rem;
 
-  /* Radio de todos los botones (clase rounded-button): píldora, como en la app */
   --radius-button: 9999px;
 }
 
-/* Títulos en Arvo, como en la app. En la capa base, así una clase (font-sans) lo puede cambiar */
 @layer base {
   h1, h2, h3 {
     font-family: var(--font-display);
@@ -44,15 +41,12 @@ html, body {
   color: var(--color-dark);
 }
 
-/* Foco visible al usar el teclado en enlaces, botones y campos. Va en la capa base: los que traen
-   su propio anillo (AppButton y los campos, con focus:outline-none) lo reemplazan. */
 @layer base {
   :focus-visible {
     outline: 2px solid var(--color-azul-acero);
     outline-offset: 2px;
   }
 
-  /* Sobre el menú azul, en amarillo para que se vea */
   aside :focus-visible {
     outline-color: var(--color-amarillo);
   }
@@ -61,8 +55,6 @@ html, body {
 .scrollbar-thin::-webkit-scrollbar { width: 8px; height: 8px; }
 .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(81,131,148,0.3); border-radius: 8px; }
 
-/* Desplegables: flecha propia con aire a la derecha (la del navegador queda pegada al borde).
-   Va fuera de las capas de Tailwind para que gane sobre el px-3 de cada select. */
 select:not([multiple]) {
   appearance: none;
   background-image: url("./assets/iconos/chevron-down-azul-medio.svg");

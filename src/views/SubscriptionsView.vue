@@ -9,8 +9,6 @@ import AppBadge from '@/components/AppBadge.vue'
 import StatCard from '@/components/StatCard.vue'
 import AppEmptyState from '@/components/AppEmptyState.vue'
 
-// Suscripciones Premium: pase de 30 días que se paga con MercadoPago (supabase/sql/05 de la app).
-// Cancelar no corta el Premium: sigue hasta el vencimiento. Los admins las leen con supabase/sql/18.
 const toast = useToast()
 
 type Shown = 'active' | 'cancelled' | 'expired'
@@ -29,7 +27,6 @@ const payments = ref<SubscriptionPayment[]>([])
 const plans = ref<Map<string, Plan>>(new Map())
 const users = ref<Map<string, Row['user']>>(new Map())
 const loading = ref(true)
-// current: activas + canceladas que siguen hasta vencer
 const filter = ref<'current' | 'active' | 'cancelled' | 'expired' | 'all'>('current')
 
 const badge: Record<Shown, { color: any; label: string }> = {
@@ -40,7 +37,6 @@ const badge: Record<Shown, { color: any; label: string }> = {
 
 const DAY = 24 * 60 * 60 * 1000
 
-// La tarea que vence las suscripciones corre cada hora: lo vencido se muestra vencido aunque no haya pasado
 function shownStatus(sub: UserSubscription): Shown {
   const ended = !sub.ends_at || new Date(sub.ends_at).getTime() <= Date.now()
   if (sub.status === 'expired' || sub.status === 'inactive' || ended) return 'expired'
@@ -70,7 +66,6 @@ const filtered = computed(() => {
     : f === 'current'
       ? rows.value.filter(r => r.shown !== 'expired')
       : rows.value.filter(r => r.shown === f)
-  // Las que vencen antes, primero; las vencidas, de la más reciente a la más vieja
   return [...list].sort((a, b) => {
     if ((a.shown === 'expired') !== (b.shown === 'expired')) return a.shown === 'expired' ? 1 : -1
     const ea = new Date(a.sub.ends_at ?? 0).getTime()
@@ -94,7 +89,6 @@ const stats = computed(() => {
 
 async function load() {
   loading.value = true
-  // Por separado y se juntan acá: no dependen de cómo estén armadas las relaciones de user_subscriptions
   const [subsRes, paymentsRes, plansRes] = await Promise.all([
     supabase.from('user_subscriptions').select('*').order('created_at', { ascending: false }),
     supabase.from('subscription_payments').select('*').order('created_at', { ascending: false }),
@@ -132,7 +126,6 @@ function endsLabel(row: Row): string {
     <AppSpinner v-if="loading" class="py-16" />
 
     <template v-else>
-      <!-- Las mismas tarjetas que el Resumen -->
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <StatCard icon="bolt" tone="amarillo" :value="stats.active" label="Activos" />
         <StatCard icon="x-circle" tone="terracota" :value="stats.cancelled" label="Cancelados" hint="Siguen hasta vencer" />

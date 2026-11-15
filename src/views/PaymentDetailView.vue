@@ -13,8 +13,6 @@ import AppCard from '@/components/AppCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppEmptyState from '@/components/AppEmptyState.vue'
 
-// Detalle de un pago de Pagos y comisiones: el trabajo, las dos partes, los montos y, si el
-// reembolso quedó pendiente, el botón para reintentarlo.
 const props = defineProps<{ id: string }>()
 const toast = useToast()
 const { log } = useAudit()
@@ -50,7 +48,6 @@ interface PaymentFull {
 }
 
 const payment = ref<PaymentFull | null>(null)
-// Denuncia del trabajo, si la hay (para ir a verla)
 const reportId = ref<string | null>(null)
 const loading = ref(true)
 const retrying = ref(false)
@@ -66,14 +63,12 @@ const paymentBadge: Record<string, { color: any; label: string }> = {
   pending: { color: 'gray', label: 'Sin pagar' }
 }
 
-// El trabajo se canceló pero MercadoPago no devolvió el pago: la plata sigue retenida
 const pendingRefund = computed(() => payment.value?.status === 'approved' && payment.value.job?.status === 'cancelled')
 const badge = computed(() =>
   pendingRefund.value
     ? { color: 'red', label: 'Reembolso pendiente' }
     : paymentBadge[payment.value?.status ?? ''] ?? { color: 'gray', label: payment.value?.status ?? '' }
 )
-// Lo que le queda a Zapp: ya descuenta los beneficios por referidos
 const zappKeeps = computed(() => payment.value ? Number(payment.value.amount_paid) - Number(payment.value.professional_net) : 0)
 
 async function load() {
@@ -147,7 +142,6 @@ async function retryRefund() {
         <AppBadge :color="badge.color">{{ badge.label }}</AppBadge>
       </div>
 
-      <!-- Reembolso pendiente: la acción está acá y no en la lista -->
       <AppCard v-if="pendingRefund" class="mb-5 !border-red-200 !bg-red-50">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div class="flex items-start gap-3 min-w-0">
@@ -167,7 +161,6 @@ async function retryRefund() {
       </AppCard>
 
       <div class="grid md:grid-cols-2 gap-5 mb-5">
-        <!-- Montos -->
         <AppCard>
           <h2 class="text-sm font-semibold text-dark mb-3">Pago</h2>
           <dl class="flex flex-col gap-2 text-sm">
@@ -188,7 +181,6 @@ async function retryRefund() {
           </dl>
         </AppCard>
 
-        <!-- Trabajo -->
         <AppCard>
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-sm font-semibold text-dark">Trabajo</h2>
@@ -216,7 +208,6 @@ async function retryRefund() {
         </AppCard>
       </div>
 
-      <!-- Las dos partes -->
       <div class="grid md:grid-cols-2 gap-5">
         <AppCard>
           <p class="text-xs text-azul-medio uppercase font-semibold mb-2">Cliente</p>

@@ -6,7 +6,6 @@ import spinnerAzulMedio from '@/assets/iconos/spinner-azul-medio.svg'
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 type Size = 'sm' | 'md' | 'lg'
 
-// Spinner de carga del color del texto de cada variante
 const SPINNERS: Record<Variant, string> = {
   primary: spinnerDark,
   secondary: spinnerBlanco,

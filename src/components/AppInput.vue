@@ -36,6 +36,8 @@ const resolvedType = computed(() =>
         :placeholder="placeholder"
         :disabled="disabled"
         :required="required"
+        :aria-invalid="error ? 'true' : undefined"
+        :aria-describedby="error ? `${inputId}-error` : undefined"
         :class="[
           'w-full rounded-md border bg-white px-3 py-2.5 text-sm text-dark placeholder:text-azul-medio/40 transition focus:outline-none focus:ring-2 focus:ring-azul-acero disabled:bg-crema-dark',
           isPassword ? 'pr-10' : '',
@@ -51,7 +53,6 @@ const resolvedType = computed(() =>
         class="group absolute right-3 top-1/2 -translate-y-1/2 rounded"
         @click="showPassword = !showPassword"
       >
-        <!-- Al 50 %, entero al pasar el mouse -->
         <AppIcon
           :name="showPassword ? 'eye-off' : 'eye'"
           color="azul-medio"
@@ -60,6 +61,6 @@ const resolvedType = computed(() =>
         />
       </button>
     </div>
-    <p v-if="error" class="text-xs text-red-500">{{ error }}</p>
+    <p v-if="error" :id="`${inputId}-error`" class="text-xs text-red-500">{{ error }}</p>
   </div>
 </template>

@@ -3,19 +3,14 @@ import { RouterLink } from 'vue-router'
 import type { IconColor, IconName } from '@/utils/icons'
 import AppIcon from '@/components/AppIcon.vue'
 
-// Tarjeta de un dato (Resumen, Premium): ícono en un círculo de color a la izquierda, el número en el
-// color del texto y la etiqueta debajo. Con `to` es un enlace a esa pantalla y muestra la flecha.
 export type StatTone = 'amarillo' | 'azul' | 'terracota' | 'verde' | 'rojo'
 
 defineProps<{
   icon: IconName
-  // Color del ícono y de su círculo
   tone: StatTone
   value: string | number
   label: string
-  // Detalle opcional debajo de la etiqueta
   hint?: string
-  // Pantalla que abre al tocarla
   to?: string
 }>()
 
@@ -29,7 +24,6 @@ const TONES: Record<StatTone, { circle: string; icon: IconColor }> = {
 </script>
 
 <template>
-  <!-- Centrado vertical: si en la fila hay una tarjeta más alta (con detalle), las demás quedan alineadas -->
   <component
     :is="to ? RouterLink : 'div'"
     :to="to"

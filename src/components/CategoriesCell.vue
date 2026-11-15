@@ -3,19 +3,12 @@ import { ref, nextTick, onBeforeUnmount, useId } from 'vue'
 import { placeFloating } from '@/utils/floatingPosition'
 import AppIcon from '@/components/AppIcon.vue'
 
-// Rubros de un profesional en una celda de tabla. Si tiene uno, se muestra como texto; si tiene más,
-// el primero es un desplegable que muestra los otros. La lista se dibuja fuera de la tabla (Teleport)
-// para que no la corte el scroll de la tabla; se cierra con un clic afuera, Escape o al desplazarse.
 defineProps<{ categories: string[] }>()
 
 const open = ref(false)
-// El botón dice en su nombre todos los rubros (el lector de pantalla no necesita abrir la lista)
-// y apunta a la lista con aria-controls mientras está abierta
 const panelId = useId()
 const button = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
-// Nombre completo al pasar el mouse, solo si está cortado con "…" y con la lista cerrada
-// (el cartel del navegador tapaba la lista)
 const label = ref<HTMLElement | null>(null)
 const hint = ref<string | undefined>(undefined)
 function updateHint(name: string | undefined) {
@@ -51,12 +44,10 @@ async function toggle() {
   if (open.value) return close()
   const box = button.value?.getBoundingClientRect()
   if (!box) return
-  // Se ubica antes de dibujarlo, así aparece directamente debajo del botón
   placeFloating(panelId, box.bottom + 6, box.left)
   open.value = true
   hint.value = undefined
   listen(true)
-  // Si no entra abajo, se abre hacia arriba
   await nextTick()
   const height = panel.value?.offsetHeight ?? 0
   if (box.bottom + 6 + height > window.innerHeight - 8) placeFloating(panelId, box.top - height - 6, box.left)

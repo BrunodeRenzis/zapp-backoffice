@@ -25,24 +25,6 @@ export interface Profile {
   updated_at: string
 }
 
-export interface Role {
-  id: string
-  name: UserRole
-  description: string | null
-  is_active: boolean
-  created_at: string
-}
-
-export interface UserRoleRow {
-  id: string
-  user_id: string
-  role_id: string
-  granted_by: string | null
-  granted_at: string
-  expires_at: string | null
-  role?: Role
-}
-
 export type ReportType = 'abuse' | 'fraud' | 'spam' | 'inappropriate' | 'no_show' | 'other'
 export type ReportStatus = 'pending' | 'under_review' | 'resolved' | 'resolved_blocked' | 'resolved_dismissed'
 
@@ -157,39 +139,4 @@ export interface WithdrawalRequest {
   resolved_at: string | null
   admin_note: string | null
   professional?: Pick<Profile, 'full_name' | 'email'>
-}
-
-export interface PushToken {
-  id: string
-  user_id: string
-  token: string
-  platform: 'web' | 'ios' | 'android'
-  is_active: boolean
-  created_at: string
-  updated_at: string
-}
-
-export type NotificationType = 'inactivity' | 'general' | 'report_resolved' | 'new_quote'
-export type NotificationStatus = 'pending' | 'sent' | 'failed' | 'cancelled'
-
-export interface NotificationQueueItem {
-  id: string
-  user_id: string
-  title: string
-  message: string
-  type: NotificationType
-  status: NotificationStatus
-  scheduled_at: string
-  sent_at: string | null
-  error_message: string | null
-  created_at: string
-}
-
-export interface AuditLogEntry {
-  id: string
-  admin_id: string
-  action: string
-  target_user_id: string | null
-  details: Record<string, unknown>
-  created_at: string
 }

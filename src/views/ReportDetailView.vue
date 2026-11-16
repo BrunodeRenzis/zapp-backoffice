@@ -32,6 +32,7 @@ const processing = ref(false)
 const adminNotes = ref('')
 const decision = ref<'release' | 'refund' | null>(null)
 const alsoBlock = ref(false)
+const signedEvidence = ref<Record<string, string>>({})
 
 const roleLabel = (role: string) => (role === 'professional' ? 'Profesional' : role === 'client' ? 'Cliente' : role)
 
@@ -76,6 +77,29 @@ function nameOf(id: string | null | undefined): string | null {
   return null
 }
 
+const EVIDENCE_PREFIX = '/storage/v1/object/public/reports/'
+
+function evidencePath(url: string): string | null {
+  const i = url.indexOf(EVIDENCE_PREFIX)
+  return i < 0 ? null : decodeURIComponent(url.slice(i + EVIDENCE_PREFIX.length).split('?')[0])
+}
+
+const evidenceUrl = (url: string) => signedEvidence.value[url] ?? url
+
+async function signEvidence(reports: Report[]) {
+  const urls = [...new Set(reports.flatMap(r => r.evidence_urls ?? []))]
+  const paths = [...new Set(urls.map(evidencePath).filter((p): p is string => !!p))]
+  if (!paths.length) return
+  const { data } = await supabase.storage.from('reports').createSignedUrls(paths, 60 * 60)
+  const signedByPath = new Map((data ?? []).map(d => [d.path, d.signedUrl] as const))
+  const signed: Record<string, string> = {}
+  for (const url of urls) {
+    const s = signedByPath.get(evidencePath(url))
+    if (s) signed[url] = s
+  }
+  signedEvidence.value = signed
+}
+
 async function load() {
   loading.value = true
   const { data } = await supabase.from('reports').select('*').eq('id', props.id).single()
@@ -110,6 +134,7 @@ async function load() {
       job.value = jobRow as Job | null
       payment.value = (payments as JobPayment[] | null)?.[0] ?? null
     }
+    await signEvidence(jobReports.value.length ? jobReports.value : [report.value])
   }
   loading.value = false
 }
@@ -317,8 +342,8 @@ async function retryRefund() {
           <p v-if="r.reason !== RESPUESTA_PROFESIONAL" class="text-sm font-medium text-dark">{{ r.reason }}</p>
           <p v-if="r.description" class="text-sm text-azul-medio mt-1 leading-relaxed">{{ r.description }}</p>
           <div v-if="r.evidence_urls?.length" class="mt-3 flex gap-2 flex-wrap">
-            <a v-for="(url, i) in r.evidence_urls" :key="i" :href="url" target="_blank" class="block w-24 h-24 rounded-lg overflow-hidden border border-azul-medio/20">
-              <img :src="url" class="w-full h-full object-cover" :alt="`Prueba ${i + 1}`" />
+            <a v-for="(url, i) in r.evidence_urls" :key="i" :href="evidenceUrl(url)" target="_blank" class="block w-24 h-24 rounded-lg overflow-hidden border border-azul-medio/20">
+              <img :src="evidenceUrl(url)" class="w-full h-full object-cover" :alt="`Prueba ${i + 1}`" />
             </a>
           </div>
         </AppCard>
@@ -335,11 +360,11 @@ async function retryRefund() {
             <a
               v-for="(url, i) in report.evidence_urls"
               :key="i"
-              :href="url"
+              :href="evidenceUrl(url)"
               target="_blank"
               class="block w-24 h-24 rounded-lg overflow-hidden border border-azul-medio/20"
             >
-              <img :src="url" class="w-full h-full object-cover" :alt="`Evidencia ${i + 1}`" />
+              <img :src="evidenceUrl(url)" class="w-full h-full object-cover" :alt="`Evidencia ${i + 1}`" />
             </a>
           </div>
         </div>

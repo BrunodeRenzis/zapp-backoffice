@@ -155,6 +155,22 @@ async function blockReported() {
   await log('block_user', reported.value.id, { via_report: report.value.id })
 }
 
+async function notifyReporters(action: 'block' | 'dismiss') {
+  const reporters = [...new Set(openReports.value.filter(r => r.reason !== RESPUESTA_PROFESIONAL).map(r => r.reporter_id))]
+  if (!reporters.length) return
+  const about = job.value?.title ? ` sobre «${job.value.title}»` : ''
+  const message = action === 'block'
+    ? `Revisamos tu denuncia${about}, confirmamos el problema y suspendimos la cuenta denunciada. Gracias por avisarnos.`
+    : `Revisamos tu denuncia${about} y no encontramos pruebas suficientes para tomar medidas, así que la cerramos sin cambios.`
+  const { error } = await supabase.from('notification_queue').insert(reporters.map(user_id => ({
+    user_id,
+    title: action === 'block' ? 'Resolvimos tu denuncia' : 'Revisamos tu denuncia',
+    message,
+    type: 'report_resolved'
+  })))
+  if (error) toast.error('La denuncia quedó resuelta, pero no pudimos avisarle a quien la hizo.')
+}
+
 async function resolve(action: 'block' | 'dismiss') {
   if (!report.value) return
   processing.value = true
@@ -171,6 +187,7 @@ async function resolve(action: 'block' | 'dismiss') {
     if (error) throw new Error(error.message)
 
     await log('review_report', report.value.reported_id, { report_id: report.value.id, action })
+    await notifyReporters(action)
 
     toast.success(action === 'block' ? 'Denuncia resuelta y usuario bloqueado' : 'Denuncia desestimada')
     await load()

@@ -4,7 +4,6 @@ import { supabase } from '@/lib/supabase'
 import type { UserRole } from '@/types/database'
 
 export const useAuthStore = defineStore('admin-auth', () => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const user = ref<any>(null)
   const roles = ref<UserRole[]>([])
   const fullName = ref<string>('')
@@ -45,7 +44,6 @@ export const useAuthStore = defineStore('admin-auth', () => {
       .map((r: any) => Array.isArray(r.role) ? r.role[0]?.name : r.role?.name)
       .filter(Boolean)
 
-    // Nombre desde profiles (puede no existir si es admin puro)
     const { data: profile } = await supabase
       .from('profiles')
       .select('full_name')
@@ -60,7 +58,6 @@ export const useAuthStore = defineStore('admin-auth', () => {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) throw error
       await fetchRoles()
-      // Si no es admin, rechazar acceso al backoffice
       if (!isAdmin.value) {
         await supabase.auth.signOut()
         user.value = null

@@ -19,7 +19,6 @@ export function daysSince(date: string | null): number | null {
 
 export function formatCurrency(amount: number | null): string {
   if (amount == null) return '—'
-  // Sin centavos si es un monto redondo; con centavos si no (un retiro se transfiere exacto)
   const digits = Number.isInteger(amount) ? 0 : 2
   return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)
 }

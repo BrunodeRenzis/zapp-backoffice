@@ -13,6 +13,7 @@ import AppButton from '@/components/AppButton.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import AppDialog from '@/components/AppDialog.vue'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -23,16 +24,17 @@ const { log } = useAudit()
 const report = ref<Report | null>(null)
 const reporter = ref<Profile | null>(null)
 const reported = ref<Profile | null>(null)
-// Si la denuncia es de un trabajo: todas las de ese trabajo (la del cliente y la versión del profesional), el trabajo y su pago
 const jobReports = ref<Report[]>([])
 const job = ref<Job | null>(null)
 const payment = ref<JobPayment | null>(null)
 const loading = ref(true)
 const processing = ref(false)
 const adminNotes = ref('')
-// Decisión sobre el pago que se está confirmando
 const decision = ref<'release' | 'refund' | null>(null)
 const alsoBlock = ref(false)
+const signedEvidence = ref<Record<string, string>>({})
+
+const roleLabel = (role: string) => (role === 'professional' ? 'Profesional' : role === 'client' ? 'Cliente' : role)
 
 const typeLabel: Record<string, string> = {
   abuse: 'Abuso / maltrato', fraud: 'Fraude', spam: 'Spam',
@@ -60,12 +62,9 @@ const paymentBadge: Record<JobPaymentStatus, { color: any; label: string }> = {
   rejected: { color: 'red',    label: 'Rechazado' }
 }
 
-// Las denuncias que se resuelven juntas: las del trabajo, o esta sola si no tiene trabajo
 const group = computed(() => jobReports.value.length ? jobReports.value : report.value ? [report.value] : [])
 const openReports = computed(() => group.value.filter(isOpen))
-// Con el pago en garantía, resolver es decidir qué pasa con la plata
 const canDecidePayment = computed(() => job.value?.status === 'in_progress' && payment.value?.status === 'approved')
-// Se canceló para devolver la plata pero el reembolso no llegó a hacerse
 const refundPending = computed(() => job.value?.status === 'cancelled' && payment.value?.status === 'approved')
 
 const clientName = computed(() => nameOf(job.value?.client_id) ?? 'el cliente')
@@ -76,6 +75,29 @@ function nameOf(id: string | null | undefined): string | null {
   if (reporter.value?.id === id) return reporter.value.full_name
   if (reported.value?.id === id) return reported.value.full_name
   return null
+}
+
+const EVIDENCE_PREFIX = '/storage/v1/object/public/reports/'
+
+function evidencePath(url: string): string | null {
+  const i = url.indexOf(EVIDENCE_PREFIX)
+  return i < 0 ? null : decodeURIComponent(url.slice(i + EVIDENCE_PREFIX.length).split('?')[0])
+}
+
+const evidenceUrl = (url: string) => signedEvidence.value[url] ?? url
+
+async function signEvidence(reports: Report[]) {
+  const urls = [...new Set(reports.flatMap(r => r.evidence_urls ?? []))]
+  const paths = [...new Set(urls.map(evidencePath).filter((p): p is string => !!p))]
+  if (!paths.length) return
+  const { data } = await supabase.storage.from('reports').createSignedUrls(paths, 60 * 60)
+  const signedByPath = new Map((data ?? []).map(d => [d.path, d.signedUrl] as const))
+  const signed: Record<string, string> = {}
+  for (const url of urls) {
+    const s = signedByPath.get(evidencePath(url))
+    if (s) signed[url] = s
+  }
+  signedEvidence.value = signed
 }
 
 async function load() {
@@ -112,6 +134,7 @@ async function load() {
       job.value = jobRow as Job | null
       payment.value = (payments as JobPayment[] | null)?.[0] ?? null
     }
+    await signEvidence(jobReports.value.length ? jobReports.value : [report.value])
   }
   loading.value = false
 }
@@ -126,14 +149,28 @@ async function blockReported() {
     blocked_at: new Date().toISOString(),
     blocked_by: auth.user!.id
   }).eq('id', reported.value.id).select('id')
-  // Sin error pero sin filas: la base no lo dejó cambiar (RLS)
   if (error || !data?.length) {
     throw new Error(`No se pudo bloquear a ${reported.value.full_name}${error ? `: ${error.message}` : ''}`)
   }
   await log('block_user', reported.value.id, { via_report: report.value.id })
 }
 
-// Sin pago en garantía: desestimar o bloquear, como siempre (todas las denuncias del trabajo juntas)
+async function notifyReporters(action: 'block' | 'dismiss') {
+  const reporters = [...new Set(openReports.value.filter(r => r.reason !== RESPUESTA_PROFESIONAL).map(r => r.reporter_id))]
+  if (!reporters.length) return
+  const about = job.value?.title ? ` sobre «${job.value.title}»` : ''
+  const message = action === 'block'
+    ? `Revisamos tu denuncia${about}, confirmamos el problema y suspendimos la cuenta denunciada. Gracias por avisarnos.`
+    : `Revisamos tu denuncia${about} y no encontramos pruebas suficientes para tomar medidas, así que la cerramos sin cambios.`
+  const { error } = await supabase.from('notification_queue').insert(reporters.map(user_id => ({
+    user_id,
+    title: action === 'block' ? 'Resolvimos tu denuncia' : 'Revisamos tu denuncia',
+    message,
+    type: 'report_resolved'
+  })))
+  if (error) toast.error('La denuncia quedó resuelta, pero no pudimos avisarle a quien la hizo.')
+}
+
 async function resolve(action: 'block' | 'dismiss') {
   if (!report.value) return
   processing.value = true
@@ -150,6 +187,7 @@ async function resolve(action: 'block' | 'dismiss') {
     if (error) throw new Error(error.message)
 
     await log('review_report', report.value.reported_id, { report_id: report.value.id, action })
+    await notifyReporters(action)
 
     toast.success(action === 'block' ? 'Denuncia resuelta y usuario bloqueado' : 'Denuncia desestimada')
     await load()
@@ -160,7 +198,6 @@ async function resolve(action: 'block' | 'dismiss') {
   }
 }
 
-// Con el pago en garantía: liberarlo al profesional o devolvérselo al cliente
 async function confirmDecision() {
   if (!report.value || !job.value || !decision.value) return
   const chosen = decision.value
@@ -219,7 +256,7 @@ async function retryRefund() {
 <template>
   <div class="p-8 max-w-4xl">
     <button class="flex items-center gap-1 text-azul-medio text-sm mb-5" @click="router.back()">
-      <AppIcon name="arrow-left" :size="16" />
+      <AppIcon name="arrow-left" color="azul-medio" :size="16" />
       Volver
     </button>
 
@@ -236,33 +273,29 @@ async function retryRefund() {
         </AppBadge>
       </div>
 
-      <!-- Denunciante y denunciado -->
       <div class="grid grid-cols-2 gap-4 mb-5">
         <AppCard v-if="reporter">
           <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Denunciante</p>
-          <button class="text-left w-full" @click="router.push(`/users/${reporter.id}`)">
-            <p class="font-semibold text-dark hover:text-azul-acero">{{ reporter.full_name }}</p>
-          </button>
+          <RouterLink :to="`/users/${reporter.id}`" class="block font-semibold text-dark hover:text-azul-acero">
+            {{ reporter.full_name }}
+          </RouterLink>
           <p class="text-sm text-azul-medio">{{ reporter.email }}</p>
-          <p class="text-xs text-azul-medio/60 mt-1">{{ reporter.role }} · DNI {{ reporter.dni ?? '—' }}</p>
+          <p class="text-xs text-azul-medio/60 mt-1">{{ roleLabel(reporter.role) }} · DNI {{ reporter.dni ?? '—' }}</p>
         </AppCard>
 
         <AppCard v-if="reported">
           <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Denunciado</p>
-          <button class="text-left w-full" @click="router.push(`/users/${reported.id}`)">
-            <p class="font-semibold text-dark hover:text-azul-acero">
-              {{ reported.full_name }}
-              <AppBadge v-if="reported.is_blocked" color="red" class="ml-1">Bloqueado</AppBadge>
-            </p>
-          </button>
+          <p class="font-semibold text-dark">
+            <RouterLink :to="`/users/${reported.id}`" class="hover:text-azul-acero">{{ reported.full_name }}</RouterLink>
+            <AppBadge v-if="reported.is_blocked" color="red" class="ml-1">Bloqueado</AppBadge>
+          </p>
           <p class="text-sm text-azul-medio">{{ reported.email }}</p>
           <p class="text-xs text-azul-medio/60 mt-1">
-            {{ reported.role }} · <AppIcon name="star" :size="12" filled class="inline-block align-[-1px] text-amarillo" /> {{ Number(reported.rating_avg ?? 0).toFixed(1) }} · {{ reported.cancelled_jobs_count }} cancelados
+            {{ roleLabel(reported.role) }} · <AppIcon name="star-filled" color="amarillo" :size="12" class="inline-block align-[-1px]" /> {{ Number(reported.rating_avg ?? 0).toFixed(1) }} · {{ reported.cancelled_jobs_count }} cancelados
           </p>
         </AppCard>
       </div>
 
-      <!-- Trabajo y pago -->
       <div v-if="report.job_id" class="grid grid-cols-3 gap-4 mb-5">
         <AppCard class="col-span-2">
           <div class="flex items-start justify-between gap-3 mb-2">
@@ -314,7 +347,6 @@ async function retryRefund() {
         </AppCard>
       </div>
 
-      <!-- Denuncias del trabajo: la del cliente y la versión del profesional -->
       <template v-if="jobReports.length">
         <AppCard v-for="r in jobReports" :key="r.id" class="mb-4">
           <div class="flex items-center justify-between mb-2">
@@ -327,37 +359,34 @@ async function retryRefund() {
           <p v-if="r.reason !== RESPUESTA_PROFESIONAL" class="text-sm font-medium text-dark">{{ r.reason }}</p>
           <p v-if="r.description" class="text-sm text-azul-medio mt-1 leading-relaxed">{{ r.description }}</p>
           <div v-if="r.evidence_urls?.length" class="mt-3 flex gap-2 flex-wrap">
-            <a v-for="(url, i) in r.evidence_urls" :key="i" :href="url" target="_blank" class="block w-24 h-24 rounded-lg overflow-hidden border border-azul-medio/20">
-              <img :src="url" class="w-full h-full object-cover" :alt="`Prueba ${i + 1}`" />
+            <a v-for="(url, i) in r.evidence_urls" :key="i" :href="evidenceUrl(url)" target="_blank" class="block w-24 h-24 rounded-lg overflow-hidden border border-azul-medio/20">
+              <img :src="evidenceUrl(url)" class="w-full h-full object-cover" :alt="`Prueba ${i + 1}`" />
             </a>
           </div>
         </AppCard>
       </template>
 
-      <!-- Denuncia sin trabajo -->
       <AppCard v-else class="mb-5">
         <h2 class="text-sm font-semibold text-dark mb-2">Detalle de la denuncia</h2>
         <p class="text-sm font-medium text-dark">{{ report.reason }}</p>
         <p v-if="report.description" class="text-sm text-azul-medio mt-2 leading-relaxed">{{ report.description }}</p>
 
-        <!-- Evidencia -->
         <div v-if="report.evidence_urls?.length" class="mt-4">
           <p class="text-xs uppercase text-azul-medio font-semibold mb-2">Evidencia</p>
           <div class="flex gap-2 flex-wrap">
             <a
               v-for="(url, i) in report.evidence_urls"
               :key="i"
-              :href="url"
+              :href="evidenceUrl(url)"
               target="_blank"
               class="block w-24 h-24 rounded-lg overflow-hidden border border-azul-medio/20"
             >
-              <img :src="url" class="w-full h-full object-cover" :alt="`Evidencia ${i + 1}`" />
+              <img :src="evidenceUrl(url)" class="w-full h-full object-cover" :alt="`Evidencia ${i + 1}`" />
             </a>
           </div>
         </div>
       </AppCard>
 
-      <!-- Reembolso que quedó pendiente -->
       <AppCard v-if="refundPending" class="mb-5 border-red-200 bg-red-50/40">
         <h2 class="text-sm font-semibold text-dark mb-1">El reembolso quedó pendiente</h2>
         <p class="text-sm text-azul-medio mb-3">
@@ -366,7 +395,6 @@ async function retryRefund() {
         <AppButton variant="danger" :loading="processing" @click="retryRefund">Reintentar reembolso</AppButton>
       </AppCard>
 
-      <!-- Resolución con el pago en garantía -->
       <AppCard v-if="openReports.length && canDecidePayment">
         <h2 class="text-sm font-semibold text-dark mb-1">Resolución</h2>
         <p class="text-sm text-azul-medio mb-3">
@@ -377,6 +405,7 @@ async function retryRefund() {
           v-model="adminNotes"
           rows="2"
           placeholder="Notas internas (opcional)..."
+          aria-label="Notas internas (opcional)"
           class="w-full rounded-md border border-azul-medio/25 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero resize-none mb-3"
         />
         <label v-if="reported" class="flex items-center gap-2 text-sm text-dark mb-4 cursor-pointer">
@@ -393,13 +422,13 @@ async function retryRefund() {
         </div>
       </AppCard>
 
-      <!-- Resolución sin pago en garantía -->
       <AppCard v-else-if="openReports.length">
         <h2 class="text-sm font-semibold text-dark mb-3">Resolución</h2>
         <textarea
           v-model="adminNotes"
           rows="2"
           placeholder="Notas internas (opcional)..."
+          aria-label="Notas internas (opcional)"
           class="w-full rounded-md border border-azul-medio/25 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero resize-none mb-3"
         />
         <div class="flex gap-3">
@@ -407,13 +436,12 @@ async function retryRefund() {
             Desestimar denuncia
           </AppButton>
           <AppButton variant="danger" full :loading="processing" @click="resolve('block')">
-            <AppIcon name="ban" :size="16" />
+            <AppIcon name="ban" color="blanco" :size="16" />
             Bloquear al denunciado
           </AppButton>
         </div>
       </AppCard>
 
-      <!-- Ya resuelta -->
       <AppCard v-else>
         <p class="text-sm text-azul-medio">
           Denuncia resuelta el {{ formatDate(report.reviewed_at) }}.
@@ -422,28 +450,26 @@ async function retryRefund() {
       </AppCard>
     </template>
 
-    <!-- Confirmación de la decisión sobre el pago -->
-    <div v-if="decision" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="decision = null">
-      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
-        <h3 class="text-lg font-bold text-dark mb-1">
-          {{ decision === 'release' ? 'Liberar el pago al profesional' : 'Devolver el pago al cliente' }}
-        </h3>
-        <p class="text-sm text-azul-medio mb-4">
-          <template v-if="decision === 'release'">
-            El trabajo pasa a completado y {{ proName }} recibe {{ formatCurrency(payment?.professional_net ?? null) }} en sus ganancias.
-          </template>
-          <template v-else>
-            El trabajo se cancela y le devolvemos {{ formatCurrency(payment?.amount_paid ?? null) }} a {{ clientName }} por MercadoPago.
-          </template>
-          No se puede deshacer.
-        </p>
-        <div class="flex gap-3">
-          <AppButton variant="ghost" full @click="decision = null">Cancelar</AppButton>
-          <AppButton :variant="decision === 'release' ? 'secondary' : 'danger'" full :loading="processing" @click="confirmDecision">
-            Confirmar
-          </AppButton>
-        </div>
+    <AppDialog
+      v-if="decision"
+      :title="decision === 'release' ? 'Liberar el pago al profesional' : 'Devolver el pago al cliente'"
+      @close="decision = null"
+    >
+      <p class="text-sm text-azul-medio mb-4">
+        <template v-if="decision === 'release'">
+          El trabajo pasa a completado y {{ proName }} recibe {{ formatCurrency(payment?.professional_net ?? null) }} en sus ganancias.
+        </template>
+        <template v-else>
+          El trabajo se cancela y le devolvemos {{ formatCurrency(payment?.amount_paid ?? null) }} a {{ clientName }} por MercadoPago.
+        </template>
+        No se puede deshacer.
+      </p>
+      <div class="flex gap-3">
+        <AppButton variant="ghost" full @click="decision = null">Cancelar</AppButton>
+        <AppButton :variant="decision === 'release' ? 'secondary' : 'danger'" full :loading="processing" @click="confirmDecision">
+          Confirmar
+        </AppButton>
       </div>
-    </div>
+    </AppDialog>
   </div>
 </template>

@@ -21,8 +21,13 @@ const navItems = computed((): { name: string; to: string; icon: IconName; label:
   ...(auth.isSuperAdmin ? [{ name: 'admins', to: '/admins', icon: 'shield' as IconName, label: 'Administradores' }] : [])
 ])
 
-function isActive(name: string): boolean {
-  return String(route.name ?? '').startsWith(name)
+function isActive(to: string): boolean {
+  return route.path === to || route.path.startsWith(`${to}/`)
+}
+
+function current(to: string): 'page' | 'true' | undefined {
+  if (route.path === to) return 'page'
+  return isActive(to) ? 'true' : undefined
 }
 
 async function logout() {
@@ -33,11 +38,17 @@ async function logout() {
 
 <template>
   <div class="flex min-h-screen">
-    <!-- Sidebar: azul acero como las barras de la app -->
+    <a
+      href="#contenido"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-amarillo focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-dark"
+    >
+      Ir al contenido
+    </a>
+
     <aside class="w-60 bg-azul-acero text-white flex flex-col shrink-0">
       <div class="px-5 py-5 border-b border-white/15">
         <div class="flex items-center gap-3">
-          <ZappLogo :size="30" />
+          <ZappLogo :size="30" decorative />
           <div>
             <p class="font-bold leading-tight">Zapp Admin</p>
             <p class="text-[11px] text-white/70">Backoffice</p>
@@ -45,21 +56,25 @@ async function logout() {
         </div>
       </div>
 
-      <nav class="flex-1 py-4 px-3 flex flex-col gap-1">
+      <nav aria-label="Menú principal" class="flex-1 py-4 px-3 flex flex-col gap-1">
         <RouterLink
           v-for="item in navItems"
           :key="item.name"
           :to="item.to"
           :class="[
-            'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors',
-            // Activo: píldora amarilla, como la barra de navegación de la app
-            isActive(item.name)
+            'group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors',
+            isActive(item.to)
               ? 'bg-amarillo text-dark font-bold'
               : 'text-white/80 font-semibold hover:text-white hover:bg-white/10'
           ]"
-          :aria-current="isActive(item.name) ? 'page' : undefined"
+          :aria-current="current(item.to)"
         >
-          <AppIcon :name="item.icon" :size="20" />
+          <AppIcon
+            :name="item.icon"
+            :color="isActive(item.to) ? 'dark' : 'blanco'"
+            :size="20"
+            :class="isActive(item.to) ? '' : 'opacity-80 group-hover:opacity-100'"
+          />
           {{ item.label }}
         </RouterLink>
       </nav>
@@ -72,17 +87,17 @@ async function logout() {
           </p>
         </div>
         <button
-          class="w-full flex items-center gap-3 text-left px-3 py-2 rounded-xl text-sm font-semibold text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+          type="button"
+          class="group w-full flex items-center gap-3 text-left px-3 py-2 rounded-xl text-sm font-semibold text-white/80 hover:text-white hover:bg-white/10 transition-colors"
           @click="logout"
         >
-          <AppIcon name="log-out" :size="18" />
+          <AppIcon name="log-out" color="blanco" :size="18" class="opacity-80 group-hover:opacity-100" />
           Cerrar sesión
         </button>
       </div>
     </aside>
 
-    <!-- Content -->
-    <main class="flex-1 overflow-y-auto scrollbar-thin">
+    <main id="contenido" tabindex="-1" class="flex-1 overflow-y-auto scrollbar-thin focus:outline-none">
       <RouterView />
     </main>
   </div>

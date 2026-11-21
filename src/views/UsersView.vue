@@ -22,7 +22,6 @@ const roleFilter = ref<'all' | 'client' | 'professional'>(
 const statusFilter = ref<'all' | 'active' | 'blocked'>(
   (route.query.status as any) ?? 'all'
 )
-// Sin entrar hace N días o más (los que nunca entraron también cuentan)
 const lastSeenFilter = ref<'all' | '7' | '15' | '30'>('all')
 
 async function load() {
@@ -65,20 +64,20 @@ const filtered = computed(() => {
     <h1 class="text-2xl font-bold text-dark mb-1">Usuarios</h1>
     <p class="text-sm text-azul-medio mb-6">{{ filtered.length }} {{ filtered.length === 1 ? 'usuario' : 'usuarios' }}</p>
 
-    <!-- Filtros -->
     <div class="flex flex-wrap items-center gap-3 mb-5">
       <input
         v-model="search"
         type="text"
         placeholder="Buscar por nombre, email o DNI..."
+        aria-label="Buscar usuarios por nombre, email o DNI"
         class="flex-1 min-w-60 rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero"
       />
-      <select v-model="roleFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+      <select v-model="roleFilter" aria-label="Rol" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
         <option value="all">Todos los roles</option>
         <option value="client">Clientes</option>
         <option value="professional">Profesionales</option>
       </select>
-      <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+      <select v-model="statusFilter" aria-label="Estado de la cuenta" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
         <option value="all">Todos los estados</option>
         <option value="active">Activos</option>
         <option value="blocked">Bloqueados</option>
@@ -95,18 +94,18 @@ const filtered = computed(() => {
 
     <AppEmptyState v-else-if="!filtered.length" icon="search" title="No se encontraron usuarios" text="Probá con otra búsqueda o con otros filtros." />
 
-    <!-- Tabla -->
     <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
+        <caption class="sr-only">Usuarios</caption>
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>
-            <th class="text-left font-semibold px-4 py-3">Nombre</th>
-            <th class="text-left font-semibold px-4 py-3">Email</th>
-            <th class="text-left font-semibold px-4 py-3">DNI</th>
-            <th class="text-left font-semibold px-4 py-3">Rol</th>
-            <th class="text-left font-semibold px-4 py-3">Rating</th>
-            <th class="text-left font-semibold px-4 py-3">Última conexión</th>
-            <th class="text-left font-semibold px-4 py-3">Estado</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Nombre</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Email</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">DNI</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Rol</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Puntaje</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Última conexión</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Estado</th>
           </tr>
         </thead>
         <tbody>
@@ -116,7 +115,9 @@ const filtered = computed(() => {
             class="border-t border-azul-medio/10 hover:bg-crema/40 cursor-pointer transition-colors"
             @click="router.push(`/users/${u.id}`)"
           >
-            <td class="px-4 py-3 font-medium text-dark">{{ u.full_name }}</td>
+            <td class="px-4 py-3 font-medium text-dark">
+              <RouterLink :to="`/users/${u.id}`" class="hover:underline focus-visible:underline" @click.stop>{{ u.full_name }}</RouterLink>
+            </td>
             <td class="px-4 py-3 text-azul-medio">{{ u.email }}</td>
             <td class="px-4 py-3 text-azul-medio whitespace-nowrap">{{ u.dni || '—' }}</td>
             <td class="px-4 py-3">
@@ -124,7 +125,7 @@ const filtered = computed(() => {
                 {{ u.role === 'professional' ? 'Profesional' : 'Cliente' }}
               </AppBadge>
             </td>
-            <td class="px-4 py-3 text-azul-medio"><span class="inline-flex items-center gap-1"><AppIcon name="star" :size="14" filled class="text-amarillo" /> {{ Number(u.rating_avg ?? 0).toFixed(1) }}</span></td>
+            <td class="px-4 py-3 text-azul-medio"><span class="inline-flex items-center gap-1"><AppIcon name="star-filled" color="amarillo" :size="14" /> {{ Number(u.rating_avg ?? 0).toFixed(1) }}</span></td>
             <td class="px-4 py-3 text-azul-medio">{{ timeAgo(u.last_seen_at) }}</td>
             <td class="px-4 py-3">
               <AppBadge :color="u.is_blocked ? 'red' : 'green'">

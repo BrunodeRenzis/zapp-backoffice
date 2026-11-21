@@ -9,13 +9,13 @@ import AppButton from '@/components/AppButton.vue'
 import AppInput from '@/components/AppInput.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
-import AppIcon from '@/components/AppIcon.vue'
 
 interface AdminRow {
   user_id: string
   role_name: string
-  full_name: string
+  full_name: string | null
   email: string
+  invitation_pending: boolean
 }
 
 const auth = useAuthStore()
@@ -39,8 +39,9 @@ async function load() {
   admins.value = (data ?? []).map((row: any) => ({
     user_id: row.user_id,
     role_name: row.role_name,
-    full_name: row.full_name ?? '(sin perfil en la app)',
-    email: row.email
+    full_name: row.full_name,
+    email: row.email,
+    invitation_pending: row.invitation_pending === true
   }))
   loading.value = false
 }
@@ -52,36 +53,24 @@ async function grantAdmin() {
   if (!email) return
   granting.value = true
   try {
-    // Buscar el usuario por email en profiles
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id, full_name')
-      .ilike('email', email)
-      .maybeSingle()
-
-    if (!profile) {
-      throw new Error('No se encontró un usuario con ese email. Debe tener una cuenta en la app primero.')
-    }
-
-    const { data: role } = await supabase.from('roles').select('id').eq('name', 'admin').single()
-    if (!role) throw new Error('No se encontró el rol admin.')
-
-    const { error } = await supabase.from('user_roles').insert({
-      user_id: profile.id,
-      role_id: role.id,
-      granted_by: auth.user!.id
+    const { data, error } = await supabase.functions.invoke('create-admin', {
+      body: { email, redirect_to: `${window.location.origin}/set-password` }
     })
     if (error) {
-      if (error.code === '23505') throw new Error('Ese usuario ya es administrador.')
-      throw new Error(error.message)
+      const detail = await (error as any).context?.json?.().catch(() => null)
+      throw new Error(detail?.error ?? 'No se pudo dar el acceso')
     }
-
-    await log('create_admin', profile.id, { granted_role: 'admin' })
-    toast.success(`${profile.full_name} ahora es administrador`)
+    toast.success(
+      data?.resent
+        ? `Le volvimos a mandar la invitación a ${email}`
+        : data?.invited
+          ? `Le mandamos un mail a ${email} para que cree su contraseña`
+          : `${email} ahora es administrador`
+    )
     grantEmail.value = ''
     await load()
   } catch (err: unknown) {
-    toast.error(err instanceof Error ? err.message : 'Error al otorgar rol')
+    toast.error(err instanceof Error ? err.message : 'No se pudo dar el acceso')
   } finally {
     granting.value = false
   }
@@ -95,9 +84,10 @@ async function revokeAdmin(row: AdminRow) {
   try {
     const { data: role } = await supabase.from('roles').select('id').eq('name', row.role_name).single()
     if (!role) throw new Error('No se encontró el rol.')
-    const { error } = await supabase.from('user_roles')
-      .delete().eq('user_id', row.user_id).eq('role_id', role.id)
+    const { data: borrados, error } = await supabase.from('user_roles')
+      .delete().eq('user_id', row.user_id).eq('role_id', role.id).select('id')
     if (error) throw new Error(error.message)
+    if (!borrados?.length) throw new Error('No tenés permiso para revocar ese rol.')
     await log('revoke_admin', row.user_id, { revoked_role: row.role_name })
     toast.success('Rol revocado')
     await load()
@@ -112,47 +102,46 @@ async function revokeAdmin(row: AdminRow) {
     <h1 class="text-2xl font-bold text-dark mb-1">Administradores</h1>
     <p class="text-sm text-azul-medio mb-6">Gestioná quién tiene acceso al backoffice</p>
 
-    <!-- Otorgar rol -->
     <AppCard class="mb-6">
       <h2 class="text-sm font-semibold text-dark mb-1">Otorgar acceso de administrador</h2>
       <p class="text-xs text-azul-medio mb-3">
-        El usuario debe tener una cuenta en la app. Ingresá su email para darle permisos de admin.
+        Si ya tiene cuenta, se le da el rol de admin. Si no, le llega un mail para crear su contraseña.
       </p>
       <form class="flex gap-3 items-end" @submit.prevent="grantAdmin">
         <div class="flex-1">
           <AppInput v-model="grantEmail" label="Email del usuario" type="email" placeholder="usuario@email.com" />
         </div>
         <AppButton type="submit" :loading="granting" :disabled="!grantEmail.trim()">
-          Otorgar admin
+          Dar acceso
         </AppButton>
       </form>
-      <p class="flex items-start gap-1.5 text-[11px] text-azul-medio/80 mt-3">
-        <AppIcon name="info" :size="14" class="mt-px" />
-        Para crear administradores nuevos sin cuenta en la app se necesita una Edge Function con service_role (pendiente).
-      </p>
     </AppCard>
 
-    <!-- Lista -->
     <AppSpinner v-if="loading" class="py-12" />
 
     <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
+        <caption class="sr-only">Administradores</caption>
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>
-            <th class="text-left font-semibold px-4 py-3">Nombre</th>
-            <th class="text-left font-semibold px-4 py-3">Email</th>
-            <th class="text-left font-semibold px-4 py-3">Rol</th>
-            <th class="text-right font-semibold px-4 py-3">Acción</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Nombre</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Email</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Rol</th>
+            <th scope="col" class="text-right font-semibold px-4 py-3">Acción</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="row in admins" :key="row.user_id + row.role_name" class="border-t border-azul-medio/10">
-            <td class="px-4 py-3 font-medium text-dark">{{ row.full_name }}</td>
+            <td v-if="row.full_name" class="px-4 py-3 font-medium text-dark">{{ row.full_name }}</td>
+            <td v-else class="px-4 py-3 text-azul-medio">Sin perfil en la app</td>
             <td class="px-4 py-3 text-azul-medio">{{ row.email }}</td>
             <td class="px-4 py-3">
-              <AppBadge :color="row.role_name === 'super_admin' ? 'yellow' : 'blue'">
-                {{ row.role_name === 'super_admin' ? 'Super Admin' : 'Admin' }}
-              </AppBadge>
+              <div class="flex flex-wrap gap-1.5">
+                <AppBadge :color="row.role_name === 'super_admin' ? 'yellow' : 'blue'">
+                  {{ row.role_name === 'super_admin' ? 'Super Admin' : 'Admin' }}
+                </AppBadge>
+                <AppBadge v-if="row.invitation_pending" color="gray">Invitación pendiente</AppBadge>
+              </div>
             </td>
             <td class="px-4 py-3 text-right">
               <button

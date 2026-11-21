@@ -1,15 +1,12 @@
 <script setup lang="ts">
+import spinner from '@/assets/iconos/spinner-azul-acero.svg'
+
 withDefaults(defineProps<{ size?: 'sm' | 'md' }>(), { size: 'md' })
 </script>
 
 <template>
-  <div class="flex justify-center">
-    <svg
-      :class="['animate-spin text-azul-acero', size === 'sm' ? 'h-5 w-5' : 'h-8 w-8']"
-      xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-    >
-      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-    </svg>
+  <div class="flex justify-center" role="status">
+    <img :src="spinner" alt="" :class="['animate-spin', size === 'sm' ? 'h-5 w-5' : 'h-8 w-8']" />
+    <span class="sr-only">Cargando…</span>
   </div>
 </template>

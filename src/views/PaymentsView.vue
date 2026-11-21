@@ -12,9 +12,6 @@ import AppButton from '@/components/AppButton.vue'
 import AppCard from '@/components/AppCard.vue'
 import AppEmptyState from '@/components/AppEmptyState.vue'
 
-// Pagos de trabajos (job_payments) y comisión de la plataforma (platform_settings).
-// Lo que le queda a Zapp de cada pago es lo que pagó el cliente menos lo que le toca al
-// profesional: ya descuenta los beneficios por referidos (supabase/sql/01, 04 y 18 de la app).
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
@@ -26,15 +23,11 @@ type PaidStatus = Exclude<JobPaymentStatus, 'pending' | 'rejected'>
 const payments = ref<JobPaymentDetail[]>([])
 const settings = ref<PlatformSettings | null>(null)
 const loading = ref(true)
-// ?filtro=reembolsos (la tarjeta del Resumen): abre con el filtro de reembolsos pendientes
 const desdeReembolsos = route.query.filtro === 'reembolsos'
 const period = ref<Period>('all')
-// refund_pending: trabajo cancelado con la plata todavía retenida (el reembolso falló)
 const statusFilter = ref<'all' | PaidStatus | 'refund_pending'>(desdeReembolsos ? 'refund_pending' : 'all')
-// Un reembolso pendiente se resuelve sin importar cuándo se pagó: se ven todos
 watch(statusFilter, f => { if (f === 'refund_pending') period.value = 'all' })
 
-// Edición de la comisión
 const editing = ref(false)
 const saving = ref(false)
 const feeInput = ref<number | null>(null)
@@ -46,10 +39,7 @@ const statusBadge: Record<PaidStatus, { color: any; label: string }> = {
   refunded: { color: 'gray',   label: 'Devuelto' }
 }
 
-// Reembolso pendiente: el trabajo se canceló pero MercadoPago no devolvió el pago (el reembolso
-// falló al cancelar desde la app o al resolver una denuncia). La plata es del cliente.
 const isPendingRefund = (p: JobPaymentDetail) => p.status === 'approved' && p.job?.status === 'cancelled'
-// Fecha del pago: cuando MercadoPago lo aprobó
 const paidAt = (p: JobPaymentDetail) => p.approved_at ?? p.created_at
 const zappKeeps = (p: JobPaymentDetail) => Number(p.amount_paid) - Number(p.professional_net)
 
@@ -78,7 +68,6 @@ const sum = (list: JobPaymentDetail[], fn: (p: JobPaymentDetail) => number) => l
 const totals = computed(() => {
   const list = inPeriod.value
   const released = list.filter(p => p.status === 'released')
-  // En garantía de verdad: los reembolsos pendientes van aparte
   const held = list.filter(p => p.status === 'approved' && !isPendingRefund(p))
   const refunded = list.filter(p => p.status === 'refunded')
   return {
@@ -108,7 +97,6 @@ async function load() {
         client:profiles!job_payments_client_id_fkey(full_name, email),
         professional:profiles!job_payments_professional_id_fkey(full_name, email)
       `)
-      // pending: checkouts que nunca se pagaron
       .in('status', ['approved', 'released', 'refunded'])
       .order('created_at', { ascending: false }),
     supabase.from('platform_settings').select('*').limit(1).maybeSingle()
@@ -127,11 +115,9 @@ function startEditing() {
   editing.value = true
 }
 
-// Mismas reglas que admin_set_platform_fees en la base
 const formError = computed(() => {
   const fee = feeInput.value
   const premium = premiumInput.value
-  // Un campo vacío llega como '' (v-model.number solo convierte lo que es número)
   if (typeof fee !== 'number' || typeof premium !== 'number' || Number.isNaN(fee) || Number.isNaN(premium)) return 'Completá las dos comisiones'
   if (fee < 0 || fee > 50 || premium < 0 || premium > 50) return 'La comisión tiene que estar entre 0 y 50 %'
   if (premium > fee) return 'La comisión Premium no puede ser mayor que la general'
@@ -176,7 +162,6 @@ async function saveFees() {
     <AppSpinner v-if="loading" class="py-16" />
 
     <template v-else>
-      <!-- Comisión vigente -->
       <AppCard class="mb-6">
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -227,14 +212,13 @@ async function saveFees() {
 
       </AppCard>
 
-      <!-- Período -->
       <div class="flex flex-wrap gap-3 mb-4">
-        <select v-model="period" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+        <select v-model="period" aria-label="Período" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
           <option value="month">Este mes</option>
           <option value="prev">Mes pasado</option>
           <option value="all">Todo</option>
         </select>
-        <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+        <select v-model="statusFilter" aria-label="Estado del pago" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
           <option value="all">Todos los estados</option>
           <option value="approved">En garantía</option>
           <option value="refund_pending">Reembolso pendiente</option>
@@ -243,7 +227,6 @@ async function saveFees() {
         </select>
       </div>
 
-      <!-- Totales del período -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <AppCard>
           <p class="text-2xl font-bold text-green-600">{{ formatCurrency(totals.earned) }}</p>
@@ -275,14 +258,15 @@ async function saveFees() {
 
       <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
         <table class="w-full text-sm">
+          <caption class="sr-only">Pagos de trabajos</caption>
           <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
             <tr>
-              <th class="text-left font-semibold px-4 py-3">Trabajo</th>
-              <th class="text-left font-semibold px-4 py-3">Cliente → Profesional</th>
-              <th class="text-right font-semibold px-4 py-3">Pagó</th>
-              <th class="text-right font-semibold px-4 py-3">Zapp</th>
-              <th class="text-right font-semibold px-4 py-3">Profesional</th>
-              <th class="text-left font-semibold px-4 py-3">Estado</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Trabajo</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Cliente → Profesional</th>
+              <th scope="col" class="text-right font-semibold px-4 py-3">Pagó</th>
+              <th scope="col" class="text-right font-semibold px-4 py-3">Zapp</th>
+              <th scope="col" class="text-right font-semibold px-4 py-3">Profesional</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Estado</th>
             </tr>
           </thead>
           <tbody>
@@ -293,16 +277,18 @@ async function saveFees() {
               @click="router.push(`/payments/${p.id}`)"
             >
               <td class="px-4 py-3">
-                <p class="font-medium text-dark">{{ p.job?.title ?? 'Trabajo sin datos' }}</p>
+                <RouterLink :to="`/payments/${p.id}`" class="block font-medium text-dark hover:underline focus-visible:underline" @click.stop>
+                  {{ p.job?.title ?? 'Trabajo sin datos' }}
+                </RouterLink>
                 <p class="text-xs text-azul-medio">{{ formatDate(paidAt(p)) }}</p>
               </td>
               <td class="px-4 py-3">
-                <button class="block text-left text-dark hover:text-azul-acero" @click.stop="router.push(`/users/${p.client_id}`)">
+                <RouterLink :to="`/users/${p.client_id}`" class="block w-fit text-dark hover:text-azul-acero" @click.stop>
                   {{ p.client?.full_name ?? '—' }}
-                </button>
-                <button class="block text-left text-xs text-azul-medio hover:text-azul-acero" @click.stop="router.push(`/users/${p.professional_id}`)">
-                  → {{ p.professional?.full_name ?? '—' }}
-                </button>
+                </RouterLink>
+                <p class="text-xs text-azul-medio">
+                  → <RouterLink :to="`/users/${p.professional_id}`" class="hover:text-azul-acero" @click.stop>{{ p.professional?.full_name ?? '—' }}</RouterLink>
+                </p>
               </td>
               <td class="px-4 py-3 text-right text-dark whitespace-nowrap">
                 {{ formatCurrency(Number(p.amount_paid)) }}

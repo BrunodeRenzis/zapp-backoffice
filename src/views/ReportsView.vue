@@ -24,7 +24,6 @@ const statusBadge: Record<string, { color: any; label: string }> = {
   resolved_dismissed:  { color: 'gray',   label: 'Desestimada' }
 }
 
-// Las denuncias de un mismo trabajo (la del cliente y la versión del profesional) van en una sola fila
 const rows = computed(() => groupReportsByJob(reports.value))
 const filteredRows = computed(() =>
   statusFilter.value === 'all' ? rows.value : rows.value.filter(row => row.status === statusFilter.value)
@@ -37,7 +36,6 @@ async function load() {
     .select('*, job:jobs(id, title, status)')
     .order('created_at', { ascending: false })
 
-  // Si falla, que se vea: si no, la lista queda vacía como si no hubiera denuncias
   if (error) toast.error(`No se pudieron cargar las denuncias: ${error.message}`)
   reports.value = await withPeople((data as Report[]) ?? [])
   loading.value = false
@@ -52,7 +50,7 @@ onMounted(load)
     <p class="text-sm text-azul-medio mb-6">{{ filteredRows.length }} {{ filteredRows.length === 1 ? 'denuncia' : 'denuncias' }}</p>
 
     <div class="flex gap-3 mb-5">
-      <select v-model="statusFilter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+      <select v-model="statusFilter" aria-label="Estado de la denuncia" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
         <option value="all">Todas</option>
         <option value="pending">Pendientes</option>
         <option value="under_review">En revisión</option>
@@ -68,13 +66,14 @@ onMounted(load)
 
     <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
       <table class="w-full text-sm">
+        <caption class="sr-only">Denuncias, una fila por trabajo</caption>
         <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
           <tr>
-            <th class="text-left font-semibold px-4 py-3">Denunciante</th>
-            <th class="text-left font-semibold px-4 py-3">Denunciado</th>
-            <th class="text-left font-semibold px-4 py-3">Motivo</th>
-            <th class="text-left font-semibold px-4 py-3">Fecha</th>
-            <th class="text-left font-semibold px-4 py-3">Estado</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Denunciante</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Denunciado</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Motivo</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Fecha</th>
+            <th scope="col" class="text-left font-semibold px-4 py-3">Estado</th>
           </tr>
         </thead>
         <tbody>
@@ -85,7 +84,11 @@ onMounted(load)
             @click="router.push(`/reports/${row.main.id}`)"
           >
             <td class="px-4 py-3 text-dark">{{ (row.main as any).reporter?.full_name ?? '—' }}</td>
-            <td class="px-4 py-3 text-dark font-medium">{{ (row.main as any).reported?.full_name ?? '—' }}</td>
+            <td class="px-4 py-3 text-dark font-medium">
+              <RouterLink :to="`/reports/${row.main.id}`" :aria-label="`Ver la denuncia a ${(row.main as any).reported?.full_name ?? 'sin nombre'}`" class="hover:underline focus-visible:underline" @click.stop>
+                {{ (row.main as any).reported?.full_name ?? '—' }}
+              </RouterLink>
+            </td>
             <td class="px-4 py-3 text-azul-medio">
               {{ row.main.reason === RESPUESTA_PROFESIONAL ? 'Versión del profesional' : row.main.reason }}
               <span v-if="row.main.job_id" class="block text-xs text-azul-medio/70 mt-0.5">

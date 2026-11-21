@@ -14,6 +14,7 @@ import AppBadge from '@/components/AppBadge.vue'
 import AppSpinner from '@/components/AppSpinner.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppEmptyState from '@/components/AppEmptyState.vue'
+import AppDialog from '@/components/AppDialog.vue'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -27,6 +28,14 @@ const loading = ref(true)
 const processing = ref(false)
 const showBlockModal = ref(false)
 const blockReason = ref('')
+
+const reportStatus: Record<string, { color: 'yellow' | 'blue' | 'green' | 'red' | 'gray'; label: string }> = {
+  pending: { color: 'yellow', label: 'Pendiente' },
+  under_review: { color: 'blue', label: 'En revisión' },
+  resolved: { color: 'green', label: 'Resuelta' },
+  resolved_blocked: { color: 'red', label: 'Resuelta — bloqueado' },
+  resolved_dismissed: { color: 'gray', label: 'Desestimada' }
+}
 
 async function load() {
   loading.value = true
@@ -92,14 +101,13 @@ async function unblockUser() {
 <template>
   <div class="p-8 max-w-4xl">
     <button class="flex items-center gap-1 text-azul-medio text-sm mb-5" @click="router.back()">
-      <AppIcon name="arrow-left" :size="16" />
+      <AppIcon name="arrow-left" color="azul-medio" :size="16" />
       Volver
     </button>
 
     <AppSpinner v-if="loading" class="py-16" />
 
     <template v-else-if="user">
-      <!-- Header -->
       <div class="flex items-start justify-between gap-4 mb-6">
         <div class="flex items-center gap-4">
           <div class="w-16 h-16 rounded-full bg-azul-acero/15 flex items-center justify-center text-2xl font-bold text-azul-acero">
@@ -119,16 +127,15 @@ async function unblockUser() {
         </div>
 
         <AppButton v-if="!user.is_blocked" variant="danger" :loading="processing" @click="showBlockModal = true">
-          <AppIcon name="ban" :size="16" />
+          <AppIcon name="ban" color="blanco" :size="16" />
           Bloquear usuario
         </AppButton>
         <AppButton v-else variant="secondary" :loading="processing" @click="unblockUser">
-          <AppIcon name="lock-open" :size="16" />
+          <AppIcon name="lock-open" color="blanco" :size="16" />
           Desbloquear
         </AppButton>
       </div>
 
-      <!-- Aviso de bloqueo -->
       <div v-if="user.is_blocked" class="mb-5 p-4 bg-red-50 border border-red-200 rounded-xl">
         <p class="font-semibold text-red-700 text-sm">Usuario bloqueado</p>
         <p class="text-sm text-red-600 mt-1">Motivo: {{ user.block_reason }}</p>
@@ -136,7 +143,6 @@ async function unblockUser() {
       </div>
 
       <div class="grid grid-cols-2 gap-4 mb-6">
-        <!-- Datos -->
         <AppCard>
           <h2 class="text-sm font-semibold text-dark mb-3">Información</h2>
           <dl class="flex flex-col gap-2 text-sm">
@@ -148,11 +154,10 @@ async function unblockUser() {
           </dl>
         </AppCard>
 
-        <!-- Métricas -->
         <AppCard>
           <h2 class="text-sm font-semibold text-dark mb-3">Métricas</h2>
           <dl class="flex flex-col gap-2 text-sm">
-            <div class="flex justify-between"><dt class="text-azul-medio">Calificación</dt><dd class="flex items-center gap-1 text-dark"><AppIcon name="star" :size="14" filled class="text-amarillo" /> {{ Number(user.rating_avg ?? 0).toFixed(1) }} ({{ user.rating_count }})</dd></div>
+            <div class="flex justify-between"><dt class="text-azul-medio">Calificación</dt><dd class="flex items-center gap-1 text-dark"><AppIcon name="star-filled" color="amarillo" :size="14" /> {{ Number(user.rating_avg ?? 0).toFixed(1) }} ({{ user.rating_count }})</dd></div>
             <div class="flex justify-between"><dt class="text-azul-medio">Trabajos cancelados</dt><dd class="text-dark">{{ user.cancelled_jobs_count }}</dd></div>
             <div class="flex justify-between"><dt class="text-azul-medio">Última conexión</dt><dd class="text-dark">{{ timeAgo(user.last_seen_at) }}</dd></div>
             <div class="flex justify-between"><dt class="text-azul-medio">Registrado</dt><dd class="text-dark">{{ formatDate(user.created_at) }}</dd></div>
@@ -160,7 +165,6 @@ async function unblockUser() {
         </AppCard>
       </div>
 
-      <!-- Denuncias recibidas -->
       <AppCard>
         <h2 class="text-sm font-semibold text-dark mb-3">
           Denuncias recibidas
@@ -168,46 +172,43 @@ async function unblockUser() {
         </h2>
         <AppEmptyState v-if="!reportsAgainst.length" compact icon="flag" title="Sin denuncias" text="Este usuario no recibió ninguna denuncia." />
         <div v-else class="flex flex-col gap-2">
-          <button
+          <RouterLink
             v-for="r in reportsAgainst"
             :key="r.id"
+            :to="`/reports/${r.id}`"
             class="flex items-center justify-between gap-3 p-3 rounded-lg border border-azul-medio/15 hover:bg-crema/40 text-left transition-colors"
-            @click="router.push(`/reports/${r.id}`)"
           >
-            <div>
-              <p class="text-sm font-medium text-dark">{{ r.reason }}</p>
-              <p class="text-xs text-azul-medio">
+            <span class="block">
+              <span class="block text-sm font-medium text-dark">{{ r.reason }}</span>
+              <span class="block text-xs text-azul-medio">
                 Por {{ (r as any).reporter?.full_name ?? 'usuario' }} · {{ timeAgo(r.created_at) }}
-              </p>
-            </div>
-            <AppBadge :color="r.status === 'pending' ? 'yellow' : r.status === 'resolved_blocked' ? 'red' : 'gray'">
-              {{ r.status }}
+              </span>
+            </span>
+            <AppBadge :color="reportStatus[r.status]?.color ?? 'gray'">
+              {{ reportStatus[r.status]?.label ?? r.status }}
             </AppBadge>
-          </button>
+          </RouterLink>
         </div>
       </AppCard>
     </template>
 
-    <!-- Modal bloqueo -->
-    <div v-if="showBlockModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="showBlockModal = false">
-      <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4 shadow-xl">
-        <h3 class="text-lg font-bold text-dark mb-1">Bloquear usuario</h3>
-        <p class="text-sm text-azul-medio mb-4">
-          El usuario verá este mensaje al intentar ingresar. Escribí el motivo del bloqueo:
-        </p>
-        <textarea
-          v-model="blockReason"
-          rows="3"
-          placeholder="Ej: Tu cuenta fue suspendida por incumplir las normas de la comunidad..."
-          class="w-full rounded-md border border-azul-medio/25 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero resize-none mb-4"
-        />
-        <div class="flex gap-3">
-          <AppButton variant="ghost" full @click="showBlockModal = false">Cancelar</AppButton>
-          <AppButton variant="danger" full :loading="processing" :disabled="!blockReason.trim()" @click="blockUser">
-            Bloquear
-          </AppButton>
-        </div>
+    <AppDialog v-if="showBlockModal" title="Bloquear usuario" @close="showBlockModal = false">
+      <p class="text-sm text-azul-medio mb-4">
+        El usuario verá este mensaje al intentar ingresar. Escribí el motivo del bloqueo:
+      </p>
+      <textarea
+        v-model="blockReason"
+        rows="3"
+        placeholder="Ej: Tu cuenta fue suspendida por incumplir las normas de la comunidad..."
+        aria-label="Motivo del bloqueo"
+        class="w-full rounded-md border border-azul-medio/25 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero resize-none mb-4"
+      />
+      <div class="flex gap-3">
+        <AppButton variant="ghost" full @click="showBlockModal = false">Cancelar</AppButton>
+        <AppButton variant="danger" full :loading="processing" :disabled="!blockReason.trim()" @click="blockUser">
+          Bloquear
+        </AppButton>
       </div>
-    </div>
+    </AppDialog>
   </div>
 </template>

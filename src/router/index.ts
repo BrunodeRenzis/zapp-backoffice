@@ -7,6 +7,7 @@ declare module 'vue-router' {
     requiresAuth?: boolean
     requiresSuperAdmin?: boolean
     guestOnly?: boolean
+    title?: string
   }
 }
 
@@ -15,7 +16,13 @@ const routes: RouteRecordRaw[] = [
     path: '/login',
     name: 'login',
     component: () => import('@/views/LoginView.vue'),
-    meta: { guestOnly: true }
+    meta: { guestOnly: true, title: 'Iniciar sesión' }
+  },
+  {
+    path: '/set-password',
+    name: 'set-password',
+    component: () => import('@/views/SetPasswordView.vue'),
+    meta: { title: 'Creá tu contraseña' }
   },
   {
     path: '/',
@@ -23,21 +30,21 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
     children: [
       { path: '', redirect: '/dashboard' },
-      { path: 'dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
-      { path: 'users', name: 'users', component: () => import('@/views/UsersView.vue') },
-      { path: 'users/:id', name: 'user-detail', component: () => import('@/views/UserDetailView.vue'), props: true },
-      { path: 'profile-validation', name: 'profile-validation', component: () => import('@/views/ProfileValidationView.vue') },
-      { path: 'reports', name: 'reports', component: () => import('@/views/ReportsView.vue') },
-      { path: 'reports/:id', name: 'report-detail', component: () => import('@/views/ReportDetailView.vue'), props: true },
-      { path: 'withdrawals', name: 'withdrawals', component: () => import('@/views/WithdrawalsView.vue') },
-      { path: 'payments', name: 'payments', component: () => import('@/views/PaymentsView.vue') },
-      { path: 'payments/:id', name: 'payments-detail', component: () => import('@/views/PaymentDetailView.vue'), props: true },
-      { path: 'subscriptions', name: 'subscriptions', component: () => import('@/views/SubscriptionsView.vue') },
+      { path: 'dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { title: 'Resumen' } },
+      { path: 'users', name: 'users', component: () => import('@/views/UsersView.vue'), meta: { title: 'Usuarios' } },
+      { path: 'users/:id', name: 'user-detail', component: () => import('@/views/UserDetailView.vue'), props: true, meta: { title: 'Detalle del usuario' } },
+      { path: 'profile-validation', name: 'profile-validation', component: () => import('@/views/ProfileValidationView.vue'), meta: { title: 'Validación de perfil y certificaciones' } },
+      { path: 'reports', name: 'reports', component: () => import('@/views/ReportsView.vue'), meta: { title: 'Denuncias' } },
+      { path: 'reports/:id', name: 'report-detail', component: () => import('@/views/ReportDetailView.vue'), props: true, meta: { title: 'Detalle de la denuncia' } },
+      { path: 'withdrawals', name: 'withdrawals', component: () => import('@/views/WithdrawalsView.vue'), meta: { title: 'Retiros' } },
+      { path: 'payments', name: 'payments', component: () => import('@/views/PaymentsView.vue'), meta: { title: 'Pagos y comisiones' } },
+      { path: 'payments/:id', name: 'payments-detail', component: () => import('@/views/PaymentDetailView.vue'), props: true, meta: { title: 'Detalle del pago' } },
+      { path: 'subscriptions', name: 'subscriptions', component: () => import('@/views/SubscriptionsView.vue'), meta: { title: 'Premium' } },
       {
         path: 'admins',
         name: 'admins',
         component: () => import('@/views/AdminsView.vue'),
-        meta: { requiresSuperAdmin: true }
+        meta: { requiresSuperAdmin: true, title: 'Administradores' }
       }
     ]
   },
@@ -67,6 +74,10 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresSuperAdmin && !auth.isSuperAdmin) {
     return { name: 'dashboard' }
   }
+})
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} · Zapp Admin` : 'Zapp Admin'
 })
 
 export default router

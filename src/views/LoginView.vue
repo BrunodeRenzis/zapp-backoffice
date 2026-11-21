@@ -26,10 +26,10 @@ async function submit() {
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-azul-acero px-4">
+  <main class="min-h-screen flex items-center justify-center bg-azul-acero px-4">
     <div class="w-full max-w-md">
       <div class="text-center mb-8">
-        <ZappLogo :size="56" class="mx-auto" />
+        <ZappLogo :size="56" decorative class="mx-auto" />
         <h1 class="text-2xl font-bold text-white mt-4">Zapp Backoffice</h1>
         <p class="text-sm text-white/75 mt-1">Acceso exclusivo para administradores</p>
       </div>
@@ -48,5 +48,5 @@ async function submit() {
         Si no tenés acceso, contactá a un super administrador.
       </p>
     </div>
-  </div>
+  </main>
 </template>

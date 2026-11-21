@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { useToast } from '@/composables/useToast'
 import { formatDate, formatCurrency } from '@/composables/useFormatters'
@@ -10,9 +9,6 @@ import AppBadge from '@/components/AppBadge.vue'
 import StatCard from '@/components/StatCard.vue'
 import AppEmptyState from '@/components/AppEmptyState.vue'
 
-// Suscripciones Premium: pase de 30 días que se paga con MercadoPago (supabase/sql/05 de la app).
-// Cancelar no corta el Premium: sigue hasta el vencimiento. Los admins las leen con supabase/sql/18.
-const router = useRouter()
 const toast = useToast()
 
 type Shown = 'active' | 'cancelled' | 'expired'
@@ -31,7 +27,6 @@ const payments = ref<SubscriptionPayment[]>([])
 const plans = ref<Map<string, Plan>>(new Map())
 const users = ref<Map<string, Row['user']>>(new Map())
 const loading = ref(true)
-// current: activas + canceladas que siguen hasta vencer
 const filter = ref<'current' | 'active' | 'cancelled' | 'expired' | 'all'>('current')
 
 const badge: Record<Shown, { color: any; label: string }> = {
@@ -42,7 +37,6 @@ const badge: Record<Shown, { color: any; label: string }> = {
 
 const DAY = 24 * 60 * 60 * 1000
 
-// La tarea que vence las suscripciones corre cada hora: lo vencido se muestra vencido aunque no haya pasado
 function shownStatus(sub: UserSubscription): Shown {
   const ended = !sub.ends_at || new Date(sub.ends_at).getTime() <= Date.now()
   if (sub.status === 'expired' || sub.status === 'inactive' || ended) return 'expired'
@@ -72,7 +66,6 @@ const filtered = computed(() => {
     : f === 'current'
       ? rows.value.filter(r => r.shown !== 'expired')
       : rows.value.filter(r => r.shown === f)
-  // Las que vencen antes, primero; las vencidas, de la más reciente a la más vieja
   return [...list].sort((a, b) => {
     if ((a.shown === 'expired') !== (b.shown === 'expired')) return a.shown === 'expired' ? 1 : -1
     const ea = new Date(a.sub.ends_at ?? 0).getTime()
@@ -96,7 +89,6 @@ const stats = computed(() => {
 
 async function load() {
   loading.value = true
-  // Por separado y se juntan acá: no dependen de cómo estén armadas las relaciones de user_subscriptions
   const [subsRes, paymentsRes, plansRes] = await Promise.all([
     supabase.from('user_subscriptions').select('*').order('created_at', { ascending: false }),
     supabase.from('subscription_payments').select('*').order('created_at', { ascending: false }),
@@ -134,14 +126,13 @@ function endsLabel(row: Row): string {
     <AppSpinner v-if="loading" class="py-16" />
 
     <template v-else>
-      <!-- Las mismas tarjetas que el Resumen -->
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <StatCard icon="bolt" color="text-amarillo-dark" :value="stats.active" label="Activos" />
-        <StatCard icon="x-circle" color="text-terracota" :value="stats.cancelled" label="Cancelados" hint="Siguen hasta vencer" />
-        <StatCard icon="hourglass" color="text-azul-acero" :value="stats.endingSoon" label="Vencen en 7 días" />
+        <StatCard icon="bolt" tone="amarillo" :value="stats.active" label="Activos" />
+        <StatCard icon="x-circle" tone="terracota" :value="stats.cancelled" label="Cancelados" hint="Siguen hasta vencer" />
+        <StatCard icon="hourglass" tone="azul" :value="stats.endingSoon" label="Vencen en 7 días" />
         <StatCard
           icon="credit-card"
-          color="text-green-600"
+          tone="verde"
           :value="formatCurrency(stats.monthIncome)"
           label="Cobrado este mes"
           :hint="`${stats.monthCount} ${stats.monthCount === 1 ? 'pago' : 'pagos'}`"
@@ -149,7 +140,7 @@ function endsLabel(row: Row): string {
       </div>
 
       <div class="flex gap-3 mb-5">
-        <select v-model="filter" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
+        <select v-model="filter" aria-label="Suscripciones a mostrar" class="rounded-md border border-azul-medio/25 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-azul-acero">
           <option value="current">Vigentes (activas y canceladas)</option>
           <option value="active">Activas</option>
           <option value="cancelled">Canceladas (siguen hasta vencer)</option>
@@ -162,25 +153,26 @@ function endsLabel(row: Row): string {
 
       <div v-else class="bg-white rounded-xl border border-black/10 shadow-sm overflow-hidden">
         <table class="w-full text-sm">
+          <caption class="sr-only">Suscripciones Premium</caption>
           <thead class="bg-crema-dark/50 text-azul-medio text-xs uppercase">
             <tr>
-              <th class="text-left font-semibold px-4 py-3">Usuario</th>
-              <th class="text-left font-semibold px-4 py-3">Plan</th>
-              <th class="text-left font-semibold px-4 py-3">Estado</th>
-              <th class="text-left font-semibold px-4 py-3">Desde</th>
-              <th class="text-left font-semibold px-4 py-3">Vence</th>
-              <th class="text-right font-semibold px-4 py-3">Pagos</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Usuario</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Plan</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Estado</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Desde</th>
+              <th scope="col" class="text-left font-semibold px-4 py-3">Vence</th>
+              <th scope="col" class="text-right font-semibold px-4 py-3">Pagos</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="r in filtered" :key="r.sub.id" class="border-t border-azul-medio/10 align-top">
               <td class="px-4 py-3">
-                <button class="text-left" @click="router.push(`/users/${r.sub.user_id}`)">
-                  <p class="font-medium text-dark hover:text-azul-acero">{{ r.user?.full_name ?? 'Usuario sin perfil' }}</p>
-                  <p class="text-xs text-azul-medio">
-                    {{ r.user?.email }}<template v-if="r.user?.role"> · {{ r.user.role === 'professional' ? 'Profesional' : 'Cliente' }}</template>
-                  </p>
-                </button>
+                <RouterLink :to="`/users/${r.sub.user_id}`" class="block w-fit font-medium text-dark hover:text-azul-acero">
+                  {{ r.user?.full_name ?? 'Usuario sin perfil' }}
+                </RouterLink>
+                <p class="text-xs text-azul-medio">
+                  {{ r.user?.email }}<template v-if="r.user?.role"> · {{ r.user.role === 'professional' ? 'Profesional' : 'Cliente' }}</template>
+                </p>
               </td>
               <td class="px-4 py-3">
                 <p class="text-dark">{{ r.plan?.name ?? '—' }}</p>
